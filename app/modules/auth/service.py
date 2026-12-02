@@ -248,13 +248,7 @@ class AuthService:
                 try:
                     frozen_until = await sa_mfa.is_totp_frozen(db, user.id)
                     if frozen_until is not None:
-                        raise HTTPException(
-                            status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail={
-                                "code": "MFA_INVALID",
-                                "message": "Invalid authenticator code.",
-                            },
-                        )
+                        raise sa_mfa.frozen_error(frozen_until)
                     secret, key_label = sa_mfa.decrypt_secret_with_key(
                         secret_row.secret_encrypted
                     )
@@ -268,7 +262,7 @@ class AuthService:
                         },
                     )
                 if step is None:
-                    await sa_mfa.record_wrong_totp(db, user.id)
+                    await sa_mfa.record_wrong_totp(db, user.id, source="login")
                     await db.commit()
                     raise HTTPException(
                         status_code=status.HTTP_401_UNAUTHORIZED,

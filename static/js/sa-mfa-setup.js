@@ -27,6 +27,22 @@
   var MSG_UNAVAILABLE = 'Authenticator setup is not available right now.';
   var MSG_GENERIC = 'Something went wrong. Try again.';
   var MSG_INVALID_CODE = 'Invalid authenticator code.';
+  var MSG_FROZEN = '1 နာရီ စောင့်ပါ';
+
+  // Frozen-account message (2026-11-13): a frozen account gets 429
+  // with detail { code: 'MFA_FROZEN', frozen_until: <UTC ISO> } —
+  // matched on the CODE, not the bare 429. The text is fixed; only
+  // the retry clock comes from the payload, as HH:MM in Yangon time.
+  // A missing or unparsable value falls back to the plain message.
+  // Server error text is never rendered.
+  function frozenMessage(detail) {
+    var until = detail && detail.frozen_until;
+    if (!until) return MSG_FROZEN;
+    var when = new Date(until);
+    if (isNaN(when.getTime())) return MSG_FROZEN;
+    var time = when.toLocaleTimeString('en-GB', { timeZone: 'Asia/Yangon', hour: '2-digit', minute: '2-digit' });
+    return MSG_FROZEN + ' — ' + time + ' နောက်ပိုင်း ပြန်ကြိုးစားပါ';
+  }
 
   var statusEl = root.querySelector('[data-mfa-status]');
   var startEl = root.querySelector('[data-mfa-start]');
@@ -200,6 +216,17 @@
         showEnrolled();
       } else if (result.status === 503) {
         setError(MSG_UNAVAILABLE);
+      } else if (result.status === 429) {
+        // Frozen after 5 wrong codes: matched on the CODE, not the
+        // bare 429. A 429 without the code stays generic.
+        var frozenDetail = result.data && result.data.detail;
+        if (frozenDetail && frozenDetail.code === 'MFA_FROZEN') {
+          setError(frozenMessage(frozenDetail));
+          otp.clear();
+          otp.focus();
+        } else {
+          setError(MSG_GENERIC);
+        }
       } else if (result.status === 400) {
         var detail = result.data && result.data.detail;
         if (detail === 'MFA is already enrolled.') {

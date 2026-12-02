@@ -160,6 +160,8 @@ class SATotpAttempt(BaseModel):
     hour for that account only — password login is unaffected, and
     a successful verification clears the row. An expired freeze
     resets on the next attempt (a fresh start, not a permanent lock).
+    When a freeze triggers, one dashboard notice goes to the other
+    Super Admins (one per trigger, never on a frozen retry).
     """
 
     __tablename__ = "sa_totp_attempts"

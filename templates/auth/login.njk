@@ -1020,6 +1020,24 @@
                 otp.clear();
             }
         }
+
+        // Frozen-account message (2026-11-13): a frozen account gets
+        // 429 with detail { code: 'MFA_FROZEN', frozen_until: <UTC
+        // ISO> } — matched on the CODE, not the bare 429, because the
+        // login rate limiter also answers 429. The text is fixed;
+        // only the retry clock comes from the payload, as HH:MM in
+        // Yangon time. A missing or unparsable value falls back to
+        // the plain message. Server error text is never rendered.
+        function mfaFrozenMessage(detail) {
+            const base = '1 နာရီ စောင့်ပါ';
+            const until = detail?.frozen_until;
+            if (!until) return base;
+            const when = new Date(until);
+            if (Number.isNaN(when.getTime())) return base;
+            const time = when.toLocaleTimeString('en-GB', { timeZone: 'Asia/Yangon', hour: '2-digit', minute: '2-digit' });
+            return `${base} — ${time} နောက်ပိုင်း ပြန်ကြိုးစားပါ`;
+        }
+
         document.getElementById('otpBackBtn').addEventListener('click', () => setLoginStep(false));
 
         // OAuth MFA mode: the user arrived from the OAuth callback
@@ -1089,9 +1107,19 @@
                     try { verifyError = verifyText ? JSON.parse(verifyText) : {}; } catch (_) { verifyError = null; }
                     if (verifyError === null) {
                         window.showToast(`Server error (${verifyResponse.status})`, 'error');
+                    } else if (verifyError.detail?.code === 'MFA_FROZEN') {
+                        // Frozen after 5 wrong codes: distinct message,
+                        // matched on the CODE, not the bare 429 (the
+                        // login rate limiter also answers 429). Boxes
+                        // cleared for a fresh try after the freeze.
+                        window.showToast(mfaFrozenMessage(verifyError.detail), 'error');
+                        if (otp) {
+                            otp.clear();
+                            otp.focus();
+                        }
                     } else if (verifyError.detail?.code === 'MFA_INVALID') {
-                        // Wrong, frozen, or replayed code: plain message,
-                        // boxes cleared for a fresh retry, stay on step.
+                        // Wrong or replayed code: plain message, boxes
+                        // cleared for a fresh retry, stay on step.
                         // The challenge is NOT consumed by a wrong code,
                         // so the same challenge retries.
                         window.showToast(verifyError.detail.message || 'Invalid authenticator code.', 'error');
@@ -1172,9 +1200,19 @@
                         // step. The backend message is the step's helper
                         // text already, so no toast is needed here.
                         setLoginStep(true);
+                    } else if (errorData.detail?.code === 'MFA_FROZEN') {
+                        // Frozen after 5 wrong codes: distinct message,
+                        // matched on the CODE, not the bare 429 (the
+                        // login rate limiter also answers 429). Boxes
+                        // cleared for a fresh try after the freeze.
+                        window.showToast(mfaFrozenMessage(errorData.detail), 'error');
+                        if (otpStep && otp) {
+                            otp.clear();
+                            otp.focus();
+                        }
                     } else if (errorData.detail?.code === 'MFA_INVALID') {
-                        // Wrong, frozen, or replayed code: plain message,
-                        // boxes cleared for a fresh retry, stay on step.
+                        // Wrong or replayed code: plain message, boxes
+                        // cleared for a fresh retry, stay on step.
                         window.showToast(errorData.detail.message || 'Invalid authenticator code.', 'error');
                         if (otpStep && otp) {
                             otp.clear();
