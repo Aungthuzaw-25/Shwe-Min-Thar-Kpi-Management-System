@@ -67,10 +67,13 @@ const API_BASE = "/api/v1/kpi";
             const input = event.target.closest?.(".cat-name");
             if (!input) return;
             renderCategorySuggestions(input);
+            // The category changed, so any open rule dropdown for a
+            // metric in this category shows the wrong context now.
+            closeRuleSuggestions();
         });
         document.getElementById("categoriesContainer")?.addEventListener("click", (event) => {
             const chip = event.target.closest?.(".kg-suggest-chip");
-            if (!chip) return;
+            if (!chip || chip.closest(".kg-rule-suggest")) return;
             const field = chip.closest(".kg-category-name-field");
             const input = field?.querySelector(".cat-name");
             if (input) {
@@ -82,9 +85,41 @@ const API_BASE = "/api/v1/kpi";
         });
         document.addEventListener("click", (event) => {
             if (!event.target.closest?.(".kg-category-name-field")) closeCategorySuggestions();
+            if (!event.target.closest?.(".kg-metric-name-field")) closeRuleSuggestions();
         });
         document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") closeCategorySuggestions();
+            if (event.key === "Escape") {
+                closeCategorySuggestions();
+                closeRuleSuggestions();
+            }
+        });
+
+        // Rule-name suggestions: same delegation pattern, on the metric
+        // name fields. Fetched ONCE on Formula Builder load (the loader
+        // below guards the single flight); chips are contextual — they
+        // read the enclosing category's name at render time.
+        loadRuleSuggestions();
+        document.getElementById("categoriesContainer")?.addEventListener("focusin", (event) => {
+            const input = event.target.closest?.(".ded-name");
+            if (!input) return;
+            loadRuleSuggestions().then(() => renderRuleSuggestions(input));
+        });
+        document.getElementById("categoriesContainer")?.addEventListener("input", (event) => {
+            const input = event.target.closest?.(".ded-name");
+            if (!input) return;
+            renderRuleSuggestions(input);
+        });
+        document.getElementById("categoriesContainer")?.addEventListener("click", (event) => {
+            const chip = event.target.closest?.(".kg-suggest-chip");
+            if (!chip || !chip.closest(".kg-rule-suggest")) return;
+            const field = chip.closest(".kg-metric-name-field");
+            const input = field?.querySelector(".ded-name");
+            if (input) {
+                input.value = chip.dataset.suggestName || "";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                input.focus();
+            }
+            closeRuleSuggestions();
         });
 
         document.getElementById("fDepartment")?.addEventListener("change", async function() {
@@ -1056,6 +1091,97 @@ const API_BASE = "/api/v1/kpi";
         field.appendChild(box);
     }
 
+    // Rule-name suggestions for the Formula Builder — same exact-match
+    // reason as categories (the engine standardizes case/whitespace
+    // only, so a differently-worded rule name never matches the Excel
+    // header), but CONTEXTUAL: the rules shown are the picked
+    // category's own rules. The endpoint groups rules by category and
+    // is fetched ONCE (see the loader guard); render reads the
+    // enclosing category's name live, so a renamed category re-contexts
+    // the chips without a refetch. No matching group → no chips (free
+    // text still works). Timeliness needs no special case: the endpoint
+    // excludes Timeliness groups, so its metrics get no chips.
+    let ruleSuggestions = null;
+    let ruleSuggestionsFromServer = false;
+    let ruleSuggestionsLoading = false;
+
+    function buildRuleGroupMap(groups) {
+        const map = new Map();
+        (Array.isArray(groups) ? groups : []).forEach((group) => {
+            const category = String(group && group.category ? group.category : '').trim();
+            if (!category) return;
+            const key = standardizeCategoryName(category);
+            if (map.has(key)) return;
+            const seen = new Set();
+            const rules = [];
+            (Array.isArray(group.rules) ? group.rules : []).forEach((name) => {
+                const clean = String(name || '').trim();
+                if (!clean) return;
+                const ruleKey = standardizeCategoryName(clean);
+                if (seen.has(ruleKey)) return;
+                seen.add(ruleKey);
+                rules.push(clean);
+            });
+            map.set(key, rules);
+        });
+        return map;
+    }
+
+    async function loadRuleSuggestions() {
+        if (ruleSuggestions !== null || ruleSuggestionsLoading) return;
+        ruleSuggestionsLoading = true;
+        try {
+            const res = await fetch(`${API_BASE}/rules/available`);
+            if (res.ok) {
+                const data = await res.json();
+                ruleSuggestionsFromServer = true;
+                ruleSuggestions = buildRuleGroupMap(Array.isArray(data.groups) ? data.groups : []);
+            } else {
+                ruleSuggestions = new Map();
+            }
+        } catch (error) {
+            ruleSuggestions = new Map();
+        } finally {
+            ruleSuggestionsLoading = false;
+        }
+    }
+
+    function rulesForCategory(categoryName) {
+        if (!ruleSuggestions) return [];
+        return ruleSuggestions.get(standardizeCategoryName(categoryName)) || [];
+    }
+
+    function closeRuleSuggestions() {
+        document.querySelectorAll('.kg-rule-suggest').forEach((el) => el.remove());
+    }
+
+    function renderRuleSuggestions(input) {
+        closeRuleSuggestions();
+        if (!ruleSuggestions || input.readOnly || input.disabled) return;
+        const catBlock = input.closest('.cat-block');
+        const catName = catBlock?.querySelector('.cat-name')?.value || '';
+        const rules = rulesForCategory(catName);
+        if (!rules.length) return;
+        const typed = standardizeCategoryName(input.value);
+        const matches = rules.filter((name) => {
+            const key = standardizeCategoryName(name);
+            if (typed && key === typed) return false;
+            return !typed || key.includes(typed);
+        }).slice(0, 8);
+        if (!matches.length) return;
+        const field = input.closest('.kg-metric-name-field');
+        if (!field) return;
+        // Focus left the category field — its dropdown is stale now.
+        closeCategorySuggestions();
+        const box = document.createElement('div');
+        box.className = 'kg-rule-suggest';
+        box.setAttribute('role', 'listbox');
+        box.innerHTML = matches.map((name) =>
+            `<button type="button" class="kg-suggest-chip" role="option" data-suggest-name="${escapeHTML(name)}">${escapeHTML(name)}</button>`,
+        ).join('');
+        field.appendChild(box);
+    }
+
     function addCategory(catData = null) {
         categoryIndex++;
         const cId = `cat_block_${categoryIndex}`;
@@ -1428,6 +1554,28 @@ const API_BASE = "/api/v1/kpi";
                 .filter((name) => name && !isSystemTimelinessCategoryName(name) && !knownKeys.has(standardizeCategoryName(name))))];
             if (unknownNames.length) {
                 showToast(`Excel ခေါင်းစဉ်နဲ့ အတိအကျ တိုက်စစ်ပါ: ${unknownNames.join(', ')}`, 'warning');
+            }
+        }
+
+        // Same soft warning for rule (metric) names: a name matching no
+        // known rule in any group will not match the Excel header. The
+        // known set is flat across groups — the chips are contextual,
+        // but validity is the name itself. Timeliness metrics are
+        // system-driven and never warned. Warn only, never blocks.
+        await loadRuleSuggestions();
+        if (ruleSuggestionsFromServer && ruleSuggestions) {
+            const knownRuleKeys = new Set(
+                [...ruleSuggestions.values()].flat().map(standardizeCategoryName),
+            );
+            const unknownRules = [...new Set(payload.categories.flatMap((cat) =>
+                isSystemTimelinessCategoryName(cat.name)
+                    ? []
+                    : (cat.deductions || [])
+                        .map((ded) => String(ded.name || '').trim())
+                        .filter((name) => name && !knownRuleKeys.has(standardizeCategoryName(name))),
+            ))];
+            if (unknownRules.length) {
+                showToast(`Excel ခေါင်းစဉ်နဲ့ အတိအကျ တိုက်စစ်ပါ: ${unknownRules.join(', ')}`, 'warning');
             }
         }
 
