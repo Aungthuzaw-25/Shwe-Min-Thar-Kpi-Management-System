@@ -28,6 +28,7 @@ from app.modules.kpi import category_service as kpi_category_service
 from app.modules.kpi import period_service
 from app.modules.kpi import repo as kpi_repo
 from app.modules.kpi import service as kpi_service
+from app.modules.kpi.rule_suggestions import collect_rule_groups
 from app.modules.kpi.formula_periods import (
     expand_month_range,
     find_overlap_warnings,
@@ -593,6 +594,35 @@ async def get_available_kpi_categories(
             "message": "No active KPI categories are configured for your profile.",
         }
     return {"categories": categories}
+
+
+@router.get('/rules/available', tags=["KPI Categories"])
+async def get_available_kpi_rules(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Scoring-rule-name suggestions for the Formula Builder, grouped
+    by category (see ``app/modules/kpi/rule_suggestions.py``).
+
+    The Frontend filters client-side: standardize the picked category
+    name and show the group whose standardized category matches it.
+    Rule names are shared vocabulary across all active formulas (not
+    scoped to the caller's department — the builder authors formulas
+    for any department), plus the seeded attendance rules.
+    """
+    enforce_permission(current_user, PERM_KPI_VIEW)
+    formulas = (
+        await db.execute(
+            select(KPIFormula)
+            .options(selectinload(KPIFormula.scoring_rules))
+            .where(
+                KPIFormula.is_active.is_(True),
+                KPIFormula.status == FormulaStatus.ACTIVE,
+                KPIFormula.is_deleted.is_(False),
+            )
+        )
+    ).scalars().all()
+    return {"groups": collect_rule_groups(formulas)}
 
 
 # ==============================================================================
