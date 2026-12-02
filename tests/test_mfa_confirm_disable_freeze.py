@@ -9,9 +9,12 @@ that used to call ``verify_code`` directly with no counter:
 - ``POST /user-mfa/confirm``
 - ``POST /sa-mfa/confirm``
 
-Frozen and wrong codes fail with the same generic 400 as before
-(no oracle, no new error shape — exactly like login's generic
-MFA_INVALID). The password is never locked by a TOTP freeze, and
+Frozen codes fail with the DISTINCT 429 MFA_FROZEN error
+(frozen_until included) so the Frontend can show "1 hour, try
+again"; wrong codes (1-4) keep the generic error. When a freeze
+triggers, one in-app dashboard notice goes to the other Super
+Admins (one per trigger, never on a frozen retry, never on plain
+wrong codes). The password is never locked by a TOTP freeze, and
 peer-SA reset + break-glass still work during a freeze (both clear
 the attempt row via ``clear_totp_for_user``).
 
@@ -42,6 +45,7 @@ from app.database.connection import get_db
 from app.main import app
 from app.modules.auth import router as auth_router
 from app.modules.auth.models import SATotpAttempt
+from app.modules.notifications.models import Notification
 from app.modules.users.models import Role, User
 
 PASSWORD = "StrongPass!123"
@@ -224,6 +228,24 @@ def _user_row(client, email):
     return asyncio.run(_run())
 
 
+def _notifications_for(client, email):
+    async def _run():
+        async with client.factory() as db:
+            user = (
+                await db.execute(select(User).where(User.email == email))
+            ).scalars().first()
+            return (
+                await db.execute(
+                    select(Notification).where(
+                        Notification.user_id == user.id,
+                        Notification.is_deleted.is_(False),
+                    )
+                )
+            ).scalars().all()
+
+    return asyncio.run(_run())
+
+
 def _expire_freeze(client, email):
     """Move the freeze into the past (the 1-hour expiry), like time passing."""
     async def _run():
@@ -286,16 +308,21 @@ def test_disable_freezes_after_five_wrong_codes(client):
     assert row.frozen_until is not None
 
     # Frozen: even the correct code is refused, on disable AND on
-    # login (the counter is shared per account) — and frozen
-    # attempts do not feed the counter further.
-    assert client.post(
+    # login (the counter is shared per account) — with the DISTINCT
+    # 429 MFA_FROZEN error — and frozen attempts do not feed the
+    # counter further.
+    frozen = client.post(
         "/api/v1/auth/user-mfa/disable",
         json={"code": totp_code(key)},
         headers=headers,
-    ).status_code == 400
+    )
+    assert frozen.status_code == 429, frozen.text
+    assert frozen.json()["detail"]["code"] == "MFA_FROZEN"
+    assert frozen.json()["detail"]["frozen_until"]
     resp = login(client, "admin@example.com", totp=totp_code(key))
-    assert resp.status_code == 401
-    assert resp.json()["detail"]["code"] == "MFA_INVALID"
+    assert resp.status_code == 429, resp.text
+    assert resp.json()["detail"]["code"] == "MFA_FROZEN"
+    assert resp.json()["detail"]["frozen_until"]
     row = _attempt_row(client, "admin@example.com")
     assert row.failed_attempts == 5
     assert row.frozen_until is not None
@@ -344,12 +371,16 @@ def test_confirm_freezes_after_five_wrong_codes(client):
     assert row.failed_attempts == 5
     assert row.frozen_until is not None
 
-    # Frozen: the correct code is refused.
-    assert client.post(
+    # Frozen: the correct code is refused — with the DISTINCT 429
+    # MFA_FROZEN error.
+    frozen = client.post(
         "/api/v1/auth/user-mfa/confirm",
         json={"code": totp_code(key)},
         headers=headers,
-    ).status_code == 400
+    )
+    assert frozen.status_code == 429, frozen.text
+    assert frozen.json()["detail"]["code"] == "MFA_FROZEN"
+    assert frozen.json()["detail"]["frozen_until"]
 
     # After the hour passes, the same code enrolls the user.
     _expire_freeze(client, "admin@example.com")
@@ -437,11 +468,14 @@ def test_sa_confirm_freezes_after_five_wrong_codes(client):
     # Frozen: the correct code is refused — but the SA is not
     # enrolled yet, so password-only login still works (the freeze
     # blocks TOTP entry only, not the account).
-    assert client.post(
+    frozen = client.post(
         "/api/v1/auth/sa-mfa/confirm",
         json={"code": totp_code(key)},
         headers=headers,
-    ).status_code == 400
+    )
+    assert frozen.status_code == 429, frozen.text
+    assert frozen.json()["detail"]["code"] == "MFA_FROZEN"
+    assert frozen.json()["detail"]["frozen_until"]
     assert login(client, "sa1@example.com").status_code == 200
 
     _expire_freeze(client, "sa1@example.com")
@@ -464,8 +498,9 @@ def test_break_glass_recovers_frozen_sa(client):
     for _ in range(5):
         assert login(client, "sa1@example.com", totp=_wrong_code(key)).status_code == 401
     resp = login(client, "sa1@example.com", totp=totp_code(key))
-    assert resp.status_code == 401
-    assert resp.json()["detail"]["code"] == "MFA_INVALID"
+    assert resp.status_code == 429, resp.text
+    assert resp.json()["detail"]["code"] == "MFA_FROZEN"
+    assert resp.json()["detail"]["frozen_until"]
 
     resp = client.post(
         "/api/v1/auth/sa-mfa/break-glass",
@@ -482,3 +517,113 @@ def test_break_glass_recovers_frozen_sa(client):
     assert login(client, "sa1@example.com").status_code == 200
     assert _attempt_row(client, "sa1@example.com") is None
     enroll_sa(client, "sa1@example.com")
+
+
+def test_no_notification_on_plain_wrong_codes(client):
+    key = enroll_user(client, "admin@example.com")
+    headers = auth_header(client, "admin@example.com", totp=totp_code(key))
+    for _ in range(4):
+        assert client.post(
+            "/api/v1/auth/user-mfa/disable",
+            json={"code": _wrong_code(key)},
+            headers=headers,
+        ).status_code == 400
+    assert _notifications_for(client, "sa1@example.com") == []
+    assert _notifications_for(client, "sa2@example.com") == []
+
+
+def test_freeze_notifies_both_sas_once_and_names_account_and_endpoint(client):
+    key = enroll_user(client, "admin@example.com")
+    headers = _freeze_via_disable(client, "admin@example.com", key)
+
+    # Both SAs got exactly one notice (the frozen admin is not an
+    # SA, so nobody is excluded) naming the account + endpoint.
+    for sa in ("sa1@example.com", "sa2@example.com"):
+        notices = _notifications_for(client, sa)
+        assert len(notices) == 1
+        assert "admin@example.com" in notices[0].title
+        assert "admin@example.com" in notices[0].message
+        assert "MFA disable" in notices[0].message
+        assert "Admin" in notices[0].message
+        assert "peer-SA" in notices[0].message
+        assert notices[0].channel == "DASHBOARD"
+        assert notices[0].notification_type == "ADMIN_NOTICE"
+        assert notices[0].is_read is False
+
+    # Frozen retries (correct code on disable, then on login) create
+    # no further notices — one per trigger only.
+    frozen = client.post(
+        "/api/v1/auth/user-mfa/disable",
+        json={"code": totp_code(key)},
+        headers=headers,
+    )
+    assert frozen.status_code == 429
+    assert login(client, "admin@example.com", totp=totp_code(key)).status_code == 429
+    assert len(_notifications_for(client, "sa1@example.com")) == 1
+    assert len(_notifications_for(client, "sa2@example.com")) == 1
+
+
+def test_second_freeze_after_expiry_notifies_again(client):
+    key = enroll_user(client, "admin@example.com")
+    headers = _freeze_via_disable(client, "admin@example.com", key)
+    assert len(_notifications_for(client, "sa1@example.com")) == 1
+
+    # A genuinely new freeze (after the first one expires) is a new
+    # trigger, so it notifies again.
+    _expire_freeze(client, "admin@example.com")
+    for _ in range(4):
+        assert client.post(
+            "/api/v1/auth/user-mfa/disable",
+            json={"code": _wrong_code(key)},
+            headers=headers,
+        ).status_code == 400
+    assert len(_notifications_for(client, "sa1@example.com")) == 1
+    assert client.post(
+        "/api/v1/auth/user-mfa/disable",
+        json={"code": _wrong_code(key)},
+        headers=headers,
+    ).status_code == 400
+    assert len(_notifications_for(client, "sa1@example.com")) == 2
+
+
+def test_recover_stays_generic_but_still_notifies(client):
+    # Recovery is the one frozen path that stays fully generic (it
+    # is unauthenticated and email-keyed) — but the freeze trigger
+    # still notifies the other SA via the shared helper.
+    key = enroll_sa(client, "sa1@example.com")
+    for _ in range(5):
+        resp = client.post(
+            "/api/v1/auth/sa-mfa/recover",
+            json={"email": "sa1@example.com", "code": _wrong_code(key)},
+        )
+        assert resp.status_code == 401, resp.text
+        assert resp.json()["detail"] == "Invalid email or authenticator code."
+    # Frozen: even the correct code gets the same generic 401.
+    resp = client.post(
+        "/api/v1/auth/sa-mfa/recover",
+        json={"email": "sa1@example.com", "code": totp_code(key)},
+    )
+    assert resp.status_code == 401, resp.text
+    assert resp.json()["detail"] == "Invalid email or authenticator code."
+    # Exactly one notice for the OTHER SA, naming sa1 + recovery.
+    notices = _notifications_for(client, "sa2@example.com")
+    assert len(notices) == 1
+    assert "sa1@example.com" in notices[0].title
+    assert "authenticator recovery" in notices[0].message
+    assert _notifications_for(client, "sa1@example.com") == []
+
+
+def test_frozen_sa_notifies_only_the_other_sa(client):
+    key = enroll_sa(client, "sa1@example.com")
+    for _ in range(5):
+        assert login(client, "sa1@example.com", totp=_wrong_code(key)).status_code == 401
+    resp = login(client, "sa1@example.com", totp=totp_code(key))
+    assert resp.status_code == 429, resp.text
+    assert resp.json()["detail"]["code"] == "MFA_FROZEN"
+    # sa2 is told; sa1 gets no notice about freezing themself.
+    notices = _notifications_for(client, "sa2@example.com")
+    assert len(notices) == 1
+    assert "sa1@example.com" in notices[0].title
+    assert "login" in notices[0].message
+    assert "Super Admin" in notices[0].message
+    assert _notifications_for(client, "sa1@example.com") == []

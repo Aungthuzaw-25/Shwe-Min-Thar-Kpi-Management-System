@@ -323,8 +323,12 @@ def test_totp_freeze_after_five_wrong_codes(client):
     key = enroll(client, "sa1@example.com")
     for _ in range(5):
         assert login(client, "sa1@example.com", totp="000000").status_code == 401
-    # Frozen: even the right code is refused...
-    assert login(client, "sa1@example.com", totp=totp_code(key)).status_code == 401
+    # Frozen: even the right code is refused — with the DISTINCT
+    # 429 MFA_FROZEN error (frozen_until included).
+    resp = login(client, "sa1@example.com", totp=totp_code(key))
+    assert resp.status_code == 429, resp.text
+    assert resp.json()["detail"]["code"] == "MFA_FROZEN"
+    assert resp.json()["detail"]["frozen_until"]
     # ...but the password lockout was NOT triggered (MFA_REQUIRED,
     # not an account-locked error, proves the password still passes).
     assert login(client, "sa1@example.com").json()["detail"]["code"] == "MFA_REQUIRED"

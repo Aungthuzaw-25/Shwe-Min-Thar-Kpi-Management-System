@@ -239,6 +239,30 @@ describe('SA MFA setup card behaviour', () => {
     expect(byData.key.textContent).toBe('KEY123');
   });
 
+  it('frozen confirm without a retry time shows the plain wait message', async () => {
+    const otp = fakeOtp();
+    const fetchImpl = async (url, options) => {
+      if (url.endsWith('/status')) {
+        return { ok: true, status: 200, json: async () => ({ enrolled: false, setup_required: true, pending_request_kind: null }) };
+      }
+      if (url.endsWith('/setup')) {
+        return { ok: true, status: 200, json: async () => ({ otpauth_url: 'otpauth://totp/X:Y?secret=ABC&issuer=X', manual_key: 'KEY123' }) };
+      }
+      return { ok: false, status: 429, json: async () => ({ detail: { code: 'MFA_FROZEN' } }) };
+    };
+    const { byData } = makeEnv(fetchImpl, { create: () => otp }, fakeQr());
+    await settle();
+    byData['start-btn'].click();
+    await settle();
+    otp.set('123456');
+    byData.confirm.click();
+    await settle();
+    expect(byData.error.textContent).toBe('1 နာရီ စောင့်ပါ');
+    expect(otp.value).toBe('');
+    expect(byData.setup.hidden).toBe(false);
+    expect(byData.key.textContent).toBe('KEY123');
+  });
+
   it('confirm success clears the key and shows enrolled', async () => {
     const otp = fakeOtp();
     const fetchImpl = async (url) => {

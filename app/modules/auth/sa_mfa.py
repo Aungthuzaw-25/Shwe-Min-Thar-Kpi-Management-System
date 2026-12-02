@@ -40,6 +40,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from cryptography.fernet import Fernet, InvalidToken
+from fastapi import HTTPException
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -505,14 +506,100 @@ async def is_totp_frozen(db: AsyncSession, user_id: UUID) -> datetime | None:
     return None
 
 
-async def record_wrong_totp(db: AsyncSession, user_id: UUID) -> None:
+async def record_wrong_totp(db: AsyncSession, user_id: UUID, *, source: str) -> None:
+    """Count a wrong TOTP code; on the 5th, freeze the account for
+    1 hour and stage one in-app notice for the Super Admins.
+
+    ``source`` is a short human label for where the code came from
+    ("login", "MFA confirm", "MFA disable", "OAuth login",
+    "authenticator recovery") — the helper cannot know the endpoint,
+    so every caller must name itself.
+
+    Only a FRESH freeze notifies: if the account is already frozen
+    this call changes nothing — no extension, no second notice. (A
+    frozen retry never reaches here anyway, because every caller
+    checks is_totp_frozen first.) An expired freeze counts from zero
+    again, so a second freeze later is a new trigger and notifies
+    again.
+    """
     row = await get_attempt_row(db, user_id)
     if row is None:
         row = SATotpAttempt(user_id=user_id, failed_attempts=0)
         db.add(row)
+    frozen = row.frozen_until
+    if frozen is not None and frozen.tzinfo is not None:
+        frozen = frozen.replace(tzinfo=None)
+    if frozen is not None and frozen > utcnow():
+        return  # already frozen — no extension, no second notice
     row.failed_attempts = (row.failed_attempts or 0) + 1
     if row.failed_attempts >= MAX_TOTP_WRONG:
         row.frozen_until = utcnow() + timedelta(minutes=TOTP_FREEZE_MINUTES)
+        await _notify_super_admins_of_freeze(db, user_id, source, row.frozen_until)
+
+
+async def _notify_super_admins_of_freeze(
+    db: AsyncSession, user_id: UUID, source: str, frozen_until: datetime
+) -> None:
+    """Stage one dashboard notice for every other active SA.
+
+    Names the frozen account (email + role), the endpoint the codes
+    came from, and when the freeze ends, and points at the peer-SA
+    authenticator reset as the way back for a real user locked out.
+    In-app (DASHBOARD channel) only — no email — same family as the
+    other SA admin notices. The caller commits, so this only stages.
+    A missing user row notifies nobody (fail silent, never break the
+    freeze itself).
+    """
+    from app.services.authority_notice import stage_super_admin_notice
+
+    found = (
+        await db.execute(
+            select(User.email, Role.name)
+            .join(Role, User.role_id == Role.id)
+            .where(User.id == user_id)
+        )
+    ).first()
+    if found is None:
+        return
+    email, role_name = found
+    until = frozen_until
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    await stage_super_admin_notice(
+        db,
+        actor_id=user_id,
+        title=f"Authenticator frozen: {email}",
+        message=(
+            f"{email} ({role_name or 'Unknown role'}) entered 5 wrong "
+            f"authenticator codes on {source} and is frozen for 1 hour, "
+            f"until {until.isoformat()}. If this is a real user locked "
+            "out, use the peer-SA authenticator reset to restore their "
+            "access."
+        ),
+    )
+
+
+def frozen_error(frozen_until: datetime) -> HTTPException:
+    """Distinct frozen error (2026-11-13): the Frontend shows
+    '1 hour, try again' instead of the generic invalid-code error.
+
+    429 + code MFA_FROZEN + frozen_until (UTC ISO) — the Frontend
+    matches on the code, not the bare status (the login rate limiter
+    also answers 429). Wrong codes keep the generic error; only a
+    frozen account gets this shape. Zenn decided the UX wins over
+    the frozen-vs-wrong oracle.
+    """
+    until = frozen_until
+    if until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    return HTTPException(
+        status_code=429,
+        detail={
+            "code": "MFA_FROZEN",
+            "message": "Too many wrong authenticator codes. Try again after the freeze ends.",
+            "frozen_until": until.isoformat(),
+        },
+    )
 
 
 async def clear_totp_attempts(db: AsyncSession, user_id: UUID) -> None:

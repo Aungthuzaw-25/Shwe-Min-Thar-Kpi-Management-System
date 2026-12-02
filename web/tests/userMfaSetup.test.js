@@ -245,6 +245,54 @@ describe('Admin/HR MFA card behaviour', () => {
     expect(byData.key.textContent).toBe('KEY123');
   });
 
+  it('frozen confirm shows the wait-an-hour message with the retry time', async () => {
+    const otp = fakeOtp();
+    const fetchImpl = async (url, options) => {
+      if (url.endsWith('/status')) {
+        return { ok: true, status: 200, json: async () => ({ enrolled: false, setup_required: true, pending_request_kind: null }) };
+      }
+      if (url.endsWith('/setup')) {
+        return { ok: true, status: 200, json: async () => ({ otpauth_url: 'otpauth://totp/X:Y?secret=ABC&issuer=X', manual_key: 'KEY123' }) };
+      }
+      // 09:00Z is 15:30 in Yangon time.
+      return { ok: false, status: 429, json: async () => ({ detail: { code: 'MFA_FROZEN', message: 'Too many wrong authenticator codes. Try again after the freeze ends.', frozen_until: '2026-11-13T09:00:00Z' } }) };
+    };
+    const { byData } = makeEnv(fetchImpl, { create: () => otp }, fakeQr());
+    await settle();
+    byData['start-btn'].click();
+    await settle();
+    otp.set('123456');
+    byData.confirm.click();
+    await settle();
+    expect(byData.error.textContent).toBe('1 နာရီ စောင့်ပါ — 15:30 နောက်ပိုင်း ပြန်ကြိုးစားပါ');
+    expect(byData.error.hidden).toBe(false);
+    expect(otp.value).toBe('');
+    expect(byData.setup.hidden).toBe(false);
+    expect(byData.key.textContent).toBe('KEY123');
+  });
+
+  it('a plain 429 without the frozen code stays generic', async () => {
+    const otp = fakeOtp();
+    const fetchImpl = async (url, options) => {
+      if (url.endsWith('/status')) {
+        return { ok: true, status: 200, json: async () => ({ enrolled: false, setup_required: true, pending_request_kind: null }) };
+      }
+      if (url.endsWith('/setup')) {
+        return { ok: true, status: 200, json: async () => ({ otpauth_url: 'otpauth://totp/X:Y?secret=ABC&issuer=X', manual_key: 'KEY123' }) };
+      }
+      return { ok: false, status: 429, json: async () => ({ detail: { code: 'RATE_LIMITED', message: 'Slow down.' } }) };
+    };
+    const { byData } = makeEnv(fetchImpl, { create: () => otp }, fakeQr());
+    await settle();
+    byData['start-btn'].click();
+    await settle();
+    otp.set('123456');
+    byData.confirm.click();
+    await settle();
+    expect(byData.error.textContent).toBe('Something went wrong. Try again.');
+    expect(byData.error.textContent).not.toContain('1 နာရီ');
+  });
+
   it('confirm success clears the key and shows enrolled', async () => {
     const otp = fakeOtp();
     const fetchImpl = async (url) => {
@@ -288,6 +336,29 @@ describe('Admin/HR MFA card behaviour', () => {
     byData['disable-confirm'].click();
     await settle();
     expect(byData['disable-error'].textContent).toBe('Invalid authenticator code.');
+    expect(otp.value).toBe('');
+    expect(byData.disable.hidden).toBe(false);
+  });
+
+  it('frozen disable shows the wait-an-hour message with the retry time', async () => {
+    const otp = fakeOtp();
+    const fetchImpl = async (url) => {
+      if (url.endsWith('/status')) {
+        return { ok: true, status: 200, json: async () => ({ enrolled: true, setup_required: false, pending_request_kind: null }) };
+      }
+      // 09:00Z is 15:30 in Yangon time.
+      return { ok: false, status: 429, json: async () => ({ detail: { code: 'MFA_FROZEN', message: 'Too many wrong authenticator codes. Try again after the freeze ends.', frozen_until: '2026-11-13T09:00:00Z' } }) };
+    };
+    const { byData } = makeEnv(fetchImpl, { create: () => otp }, fakeQr());
+    await settle();
+    expect(byData.enrolled.hidden).toBe(false);
+    byData['disable-btn'].click();
+    await settle();
+    expect(byData.disable.hidden).toBe(false);
+    otp.set('000000');
+    byData['disable-confirm'].click();
+    await settle();
+    expect(byData['disable-error'].textContent).toBe('1 နာရီ စောင့်ပါ — 15:30 နောက်ပိုင်း ပြန်ကြိုးစားပါ');
     expect(otp.value).toBe('');
     expect(byData.disable.hidden).toBe(false);
   });

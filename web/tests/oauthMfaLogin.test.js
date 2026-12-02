@@ -43,6 +43,16 @@ describe('OAuth MFA login step (reuses the login OTP step)', () => {
     expect(login).toContain("typeof verifyDetail === 'string' ? verifyDetail");
   });
 
+  it('frozen accounts get the wait-an-hour message, matched on the code', () => {
+    expect(login).toContain("verifyError.detail?.code === 'MFA_FROZEN'");
+    expect(login).toContain('mfaFrozenMessage(verifyError.detail)');
+    // The frozen branch runs before the wrong-code branch, and the
+    // message is never keyed on a bare 429 (the login rate limiter
+    // also answers 429).
+    expect(login.indexOf("code === 'MFA_FROZEN'")).toBeLessThan(login.indexOf("code === 'MFA_INVALID'"));
+    expect(login).not.toContain('verifyResponse.status === 429');
+  });
+
   it('never logs or stores the challenge token', () => {
     // Exactly two occurrences in the whole page: the URL detection
     // and the verify body. Any new use (storage, logging, another

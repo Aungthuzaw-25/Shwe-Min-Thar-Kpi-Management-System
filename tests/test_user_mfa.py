@@ -242,11 +242,14 @@ def test_wrong_codes_freeze_totp_only_and_peer_reset_recovers(client):
     for _ in range(5):
         assert login(client, "admin@example.com", totp="000000").status_code == 401
 
-    # Frozen: even the right code fails — but the PASSWORD is not
-    # locked (no password lockout, no failed-login count).
+    # Frozen: even the right code fails — with the DISTINCT 429
+    # MFA_FROZEN error (frozen_until included), not the generic
+    # invalid-code error — but the PASSWORD is not locked (no
+    # password lockout, no failed-login count).
     resp = login(client, "admin@example.com", totp=totp_code(key))
-    assert resp.status_code == 401
-    assert resp.json()["detail"]["code"] == "MFA_INVALID"
+    assert resp.status_code == 429, resp.text
+    assert resp.json()["detail"]["code"] == "MFA_FROZEN"
+    assert resp.json()["detail"]["frozen_until"]
     user = _user_row(client, "admin@example.com")
     assert user.is_locked is False
     assert user.failed_login_attempts == 0

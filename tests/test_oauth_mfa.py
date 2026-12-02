@@ -39,6 +39,7 @@ from app.main import app
 from app.modules.auth import router as auth_router
 from app.modules.auth.models import AuthSession, SATotpAttempt
 from app.modules.auth.oauth_state import create_oauth_state
+from app.modules.notifications.models import Notification
 from app.modules.users.models import OAuthAccount, Role, User
 
 PASSWORD = "Test@1234"
@@ -312,6 +313,24 @@ def _attempt_row(client, email):
     return asyncio.run(_run())
 
 
+def _notifications_for(client, email):
+    async def _run():
+        async with client.factory() as db:
+            user = (
+                await db.execute(select(User).where(User.email == email))
+            ).scalars().first()
+            return (
+                await db.execute(
+                    select(Notification).where(
+                        Notification.user_id == user.id,
+                        Notification.is_deleted.is_(False),
+                    )
+                )
+            ).scalars().all()
+
+    return asyncio.run(_run())
+
+
 def test_enrolled_sa_oauth_login_is_challenged_without_session(client):
     enroll(client, "sa1@example.com")
     baseline = _session_count(client, "sa1@example.com")
@@ -381,13 +400,22 @@ def test_five_wrong_codes_freeze_totp_for_an_hour(client):
     row = _attempt_row(client, "sa1@example.com")
     assert row is not None and row.failed_attempts == 5
     assert row.frozen_until is not None
-    # Even the correct code is refused while frozen.
+    # Even the correct code is refused while frozen — with the
+    # DISTINCT 429 MFA_FROZEN error (frozen_until included).
     frozen = client.post(
         "/api/v1/auth/oauth/mfa-verify",
         json={"challenge": challenge, "totp_code": totp_code(key)},
     )
-    assert frozen.status_code == 401, frozen.text
-    assert frozen.json()["detail"]["code"] == "MFA_INVALID"
+    assert frozen.status_code == 429, frozen.text
+    assert frozen.json()["detail"]["code"] == "MFA_FROZEN"
+    assert frozen.json()["detail"]["frozen_until"]
+    # The freeze trigger notified the OTHER Super Admin exactly
+    # once (sa1 froze themself, so sa1 gets no notice about it).
+    notices = _notifications_for(client, "sa2@example.com")
+    assert len(notices) == 1
+    assert "sa1@example.com" in notices[0].title
+    assert "OAuth login" in notices[0].message
+    assert _notifications_for(client, "sa1@example.com") == []
 
 
 def test_used_challenge_cannot_mint_a_second_session(client):

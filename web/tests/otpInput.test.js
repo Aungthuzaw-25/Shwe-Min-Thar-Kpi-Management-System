@@ -162,6 +162,22 @@ describe('login OTP wiring pins', () => {
     expect(login).toContain('Authenticator verification is not available right now.');
   });
 
+  it('frozen accounts get the wait-an-hour message, matched on the code', () => {
+    expect(login).toContain('function mfaFrozenMessage(detail)');
+    expect(login).toContain("errorData.detail?.code === 'MFA_FROZEN'");
+    expect(login).toContain('mfaFrozenMessage(errorData.detail)');
+    expect(login).toContain('1 နာရီ စောင့်ပါ');
+    // Retry clock from frozen_until, in Yangon time.
+    expect(login).toContain("detail?.frozen_until");
+    expect(login).toContain("timeZone: 'Asia/Yangon'");
+    expect(login).toContain('နောက်ပိုင်း ပြန်ကြိုးစားပါ');
+    // The frozen branch runs before the wrong-code branch, and the
+    // message is never keyed on a bare 429 (the login rate limiter
+    // also answers 429).
+    expect(login.indexOf("code === 'MFA_FROZEN'")).toBeLessThan(login.indexOf("code === 'MFA_INVALID'"));
+    expect(login).not.toContain('response.status === 429');
+  });
+
   it('password step, lockout, and generic errors are unchanged', () => {
     expect(login).toContain("errorData.detail?.code === 'ACCOUNT_LOCKED'");
     expect(login).toContain("'Invalid email or password.'");
