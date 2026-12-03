@@ -3,7 +3,7 @@
 {# Split views: the route resolves settings_view (?view= wins, legacy
    ?tab= maps identically, direct/unknown → general). The template
    whitelists again so a bad value can never render a blank page. #}
-{% set settings_view = settings_view if settings_view in ['general', 'email', 'security', 'maintenance', 'user-security'] else 'general' %}
+{% set settings_view = settings_view if settings_view in ['general', 'email', 'security', 'maintenance', 'user-security', 'kpi'] else 'general' %}
 
 {% block title %}System Settings - Enterprise KPI Platform{% endblock %}
 
@@ -35,7 +35,7 @@
                 <p class="text-xs sm:text-sm text-slate-500 mt-1">Configure global platform preferences, security, and integrations.</p>
             </div>
         </div>
-        {% if settings_view != 'user-security' %}
+        {% if settings_view != 'user-security' and settings_view != 'kpi' %}
         <div class="flex items-center gap-3 w-full md:w-auto mt-2 md:mt-0">
             <button onclick="saveAllSettings()" id="saveSettingsBtn" class="w-full md:w-auto justify-center bg-blue-950 hover:bg-blue-900 text-white px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center shadow-md transition-all duration-300 transform hover:-translate-y-0.5">
                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
@@ -338,6 +338,39 @@
                 </div>
 
                 {% endif %}
+                {% if settings_view == 'kpi' %}
+                {% if user_role == "Super Admin" %}
+                <!-- 5. KPI SETTINGS (Super Admin only) -->
+                <div id="content-kpi" class="setting-content space-y-6">
+                    <div>
+                        <h3 class="text-base sm:text-lg font-extrabold text-blue-950">KPI Settings</h3>
+                        <p class="mt-1 text-xs sm:text-sm text-slate-500">KPI calculation and upload behaviour. Flipping a switch saves it immediately.</p>
+                    </div>
+                    <label for="kpiAllowCustomPeriodUpload" class="flex min-h-11 items-center gap-3 rounded-xl border border-gray-200 p-4">
+                        <span class="app-switch">
+                            <input id="kpiAllowCustomPeriodUpload" type="checkbox">
+                            <span class="app-switch__track"><span class="app-switch__knob"></span></span>
+                        </span>
+                        <span>
+                            <span class="block text-sm font-bold text-slate-800">Allow template upload for custom periods</span>
+                            <span class="mt-1 block text-xs text-slate-500">ON = template upload accepts custom (non-full-month) periods. A custom period must sit inside one calendar month.</span>
+                        </span>
+                    </label>
+                    <label for="kpiSystemAttendanceEnabled" class="flex min-h-11 items-center gap-3 rounded-xl border border-gray-200 p-4">
+                        <span class="app-switch">
+                            <input id="kpiSystemAttendanceEnabled" type="checkbox">
+                            <span class="app-switch__track"><span class="app-switch__knob"></span></span>
+                        </span>
+                        <span>
+                            <span class="block text-sm font-bold text-slate-800">System-calculated attendance</span>
+                            <span class="mt-1 block text-xs text-slate-500">Phase 2 — reserved, no behaviour yet. Flipping this saves the setting; it changes nothing else for now.</span>
+                        </span>
+                    </label>
+                    <p id="kpiSettingsStatus" class="text-xs font-semibold text-slate-500" role="status" aria-live="polite"></p>
+                </div>
+                {% endif %}
+
+                {% endif %}
             </form>
         </div>
     </div>
@@ -394,8 +427,11 @@
             });
             }
         } else {
-            loadSettings();
+            const settingsLoaded = loadSettings();
             if (SETTINGS_VIEW === 'general') loadTrademark();
+            // Bind the KPI toggles only after the current values have
+            // loaded, so a flip can never be overwritten by the load.
+            if (SETTINGS_VIEW === 'kpi') settingsLoaded.then(bindKpiToggles);
         }
     });
 
@@ -1032,6 +1068,13 @@
                         loadedAuditRetentionYears = [0, 1, 2, 5].includes(years) ? years : 0;
                         const retentionSelect = document.getElementById('set_audit_retention_years');
                         if (retentionSelect) retentionSelect.value = String(loadedAuditRetentionYears);
+                    } else if (setting.key === 'kpi.allow_custom_period_upload') {
+                        // Missing row = OFF (the checkbox starts unchecked);
+                        // only a real stored `true` turns a toggle ON, so a
+                        // bad stored value can never silently enable it.
+                        setKpiToggle('kpiAllowCustomPeriodUpload', data.enabled);
+                    } else if (setting.key === 'kpi.system_attendance_enabled') {
+                        setKpiToggle('kpiSystemAttendanceEnabled', data.enabled);
                     }
                 });
             } else {
@@ -1089,6 +1132,43 @@
             console.error(`Error saving ${key}:`, e);
             return false;
         }
+    }
+
+    // KPI Settings toggles (SA-only section): a flip saves immediately
+    // through the generic settings endpoints — the same upsertSetting
+    // the rest of the page uses (PUT first, POST on 404 for the first
+    // flip). No dedicated endpoint, no new request shape: the value is
+    // always {"enabled": bool}, exactly what the Backend normalizes.
+    const KPI_SETTINGS_TOGGLES = [
+        { key: 'kpi.allow_custom_period_upload', inputId: 'kpiAllowCustomPeriodUpload' },
+        { key: 'kpi.system_attendance_enabled', inputId: 'kpiSystemAttendanceEnabled' },
+    ];
+
+    function setKpiToggle(inputId, enabled) {
+        const el = document.getElementById(inputId);
+        if (el) el.checked = enabled === true;
+    }
+
+    function bindKpiToggles() {
+        KPI_SETTINGS_TOGGLES.forEach(({ key, inputId }) => {
+            const checkbox = document.getElementById(inputId);
+            if (!checkbox) return;
+            checkbox.addEventListener('change', async () => {
+                const enabled = checkbox.checked;
+                checkbox.disabled = true;
+                const ok = await upsertSetting(key, { enabled });
+                checkbox.disabled = false;
+                const status = document.getElementById('kpiSettingsStatus');
+                if (!ok) {
+                    // The save failed: put the switch back where it was.
+                    checkbox.checked = !enabled;
+                    if (status) status.textContent = 'Could not save. Your change was reverted.';
+                    return;
+                }
+                showToast('KPI setting saved.', 'success');
+                if (status) status.textContent = 'Saved.';
+            });
+        });
     }
 
     async function saveAllSettings() {
