@@ -392,6 +392,23 @@ main .rounded-2xl, main .rounded-3xl { border-radius: var(--radius-lg); }
 }
 .app-toast-container > * { pointer-events: auto; }
 
+/* Real toggle switch (44px track + knob) for settings rows. The native
+   checkbox stays in the DOM — same id, same .checked, same change
+   events, same save behaviour — only its paint changes. */
+.app-switch { position: relative; display: inline-flex; flex-shrink: 0; width: 44px; height: 24px; }
+.app-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.app-switch__track { display: block; width: 44px; height: 24px; border-radius: 999px; background: #cbd5e1; transition: background .2s ease; }
+/* The track + knob sit above the invisible input in paint order, so without
+   this the knob's 20x20 area would swallow clicks and the switch would not
+   toggle when tapped on the knob itself. */
+.app-switch__track, .app-switch__knob { pointer-events: none; }
+.app-switch__knob { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .3); transition: transform .2s ease; }
+.app-switch input:checked + .app-switch__track { background: var(--color-primary, #2563eb); }
+.app-switch input:checked + .app-switch__track .app-switch__knob { transform: translateX(20px); }
+.app-switch input:focus-visible + .app-switch__track { outline: 2px solid var(--color-primary, #2563eb); outline-offset: 2px; }
+.app-switch input:disabled + .app-switch__track { opacity: .5; }
+.app-switch input:disabled { cursor: not-allowed; }
+
 @media (max-width: 767px) {
   :root { --topbar-height: 56px; }
   #mainSidebar { width: min(290px, 86vw); }
