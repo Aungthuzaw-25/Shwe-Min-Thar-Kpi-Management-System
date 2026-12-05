@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 from app.core.timezone import as_application_time
 from app.modules.kpi.engine_helpers import (
     load_month_targets,
+    missing_target_actuals,
     score_formula_categories,
     standardize_key,
     target_category_exceedances,
@@ -903,7 +904,9 @@ class KPICalculationEngine:
         and updates or creates the final KPI Record securely with Transaction rollback protection.
 
         Returns the saved KPIRecord on the plain path (None when no
-        formula applied or the record is frozen/overridden); the
+        formula applied, the record is frozen/overridden, or the
+        formula has TARGET categories with no TARGET actuals supplied
+        — TARGET scores change only via upload); the
         explicit-context path returns the resolved record as before.
         Callers that ignore the return value are unaffected.
 
@@ -943,6 +946,24 @@ class KPICalculationEngine:
                 )
             if not formula:
                 logger.info("No active formula found for user %s", user_id)
+                return None
+            if missing_target_actuals(formula, task_data):
+                # H1: TARGET actuals exist only in the monthly upload's
+                # task_data. Any other recalculation (task review, weekly
+                # or monthly rollup, explicit or bulk recalc) runs with
+                # no actuals, so every TARGET category would score 0.0
+                # and the stored record would be overwritten with the
+                # TARGET score zeroed. TARGET formulas change only via
+                # upload, so skip the save and keep the stored score —
+                # same None return as the frozen/overridden path, which
+                # all callers already handle.
+                logger.info(
+                    "Skipping KPI recalculation for user %s: formula '%s' "
+                    "has TARGET categories but no TARGET actuals were "
+                    "supplied.",
+                    user_id,
+                    formula.name,
+                )
                 return None
             counts, values = await _collect_deductions(db, user, formula, period_start, period_end)
             merged_data = _merge_kpi_data(values, counts, task_data or {})
