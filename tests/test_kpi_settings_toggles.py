@@ -476,3 +476,160 @@ def test_single_month_label():
         datetime(2026, 11, 21, tzinfo=YGN),
     )
     assert _single_month_label(empty) is None
+
+
+# --- Part E: SA-only API enforcement (L13 follow-up, Cyber) ------------
+# The SA-only UI is not enough: anyone holding system.settings.edit
+# could flip the toggles by direct API call. The generic settings
+# POST/PUT now require Super Admin for exactly these two keys; every
+# other key is unchanged for the same user. The existing
+# test_non_sa_flip_is_forbidden proves nothing about the SA check
+# itself — its Admin has no permission at all, so enforce_permission
+# 403s first. These tests give the non-SA user the permission, so
+# only the SA gate can 403 them.
+
+
+def _editor_user():
+    """Non-SA user who HOLDS system.settings.edit (allow override)."""
+    return SimpleNamespace(
+        id=uuid4(),
+        role=SimpleNamespace(name="Admin", permissions=[]),
+        permission_overrides=[
+            SimpleNamespace(
+                permission=SimpleNamespace(code="system.settings.edit"),
+                allowed=True,
+                scope="ALL",
+            )
+        ],
+    )
+
+
+def _stored_setting(key, value):
+    return SimpleNamespace(id=uuid4(), key=key, value=value)
+
+
+@pytest.mark.asyncio
+async def test_editor_cannot_create_either_kpi_toggle(monkeypatch):
+    monkeypatch.setattr(system_router.repo, "get_setting_by_key", _none_setting)
+    for key in (
+        KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY,
+        KPI_SYSTEM_ATTENDANCE_ENABLED_KEY,
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await create_new_setting(
+                SystemSettingCreate(key=key, value={"enabled": True}),
+                FakeAuditDB(),
+                _editor_user(),
+            )
+        assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_editor_cannot_update_either_kpi_toggle(monkeypatch):
+    async def find_setting(_db, key):
+        return _stored_setting(key, {"enabled": False})
+
+    monkeypatch.setattr(system_router.repo, "get_setting_by_key", find_setting)
+    for key in (
+        KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY,
+        KPI_SYSTEM_ATTENDANCE_ENABLED_KEY,
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await update_existing_setting(
+                key,
+                SystemSettingUpdate(value={"enabled": True}),
+                FakeAuditDB(),
+                _editor_user(),
+            )
+        assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_sa_can_create_and_update_both_kpi_toggles(monkeypatch):
+    async def find_setting(_db, _key):
+        return None
+
+    async def create_setting(_db, payload):
+        return _stored_setting(payload.key, payload.value)
+
+    async def update_setting(_db, setting, payload):
+        return _stored_setting(setting.key, payload.value)
+
+    monkeypatch.setattr(system_router.repo, "get_setting_by_key", find_setting)
+    monkeypatch.setattr(system_router.repo, "create_setting", create_setting)
+    created = await create_new_setting(
+        SystemSettingCreate(
+            key=KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY, value={"enabled": True}
+        ),
+        FakeAuditDB(),
+        _sa_user(),
+    )
+    assert created.value == {"enabled": True}
+
+    async def find_existing(_db, key):
+        return _stored_setting(key, {"enabled": False})
+
+    monkeypatch.setattr(system_router.repo, "get_setting_by_key", find_existing)
+    monkeypatch.setattr(system_router.repo, "update_setting", update_setting)
+    updated = await update_existing_setting(
+        KPI_SYSTEM_ATTENDANCE_ENABLED_KEY,
+        SystemSettingUpdate(value={"enabled": True}),
+        FakeAuditDB(),
+        _sa_user(),
+    )
+    assert updated.value == {"enabled": True}
+
+
+@pytest.mark.asyncio
+async def test_editor_other_settings_keys_unaffected(monkeypatch):
+    """The SA gate is scoped to the two KPI keys only."""
+    async def find_setting(_db, _key):
+        return None
+
+    async def create_setting(_db, payload):
+        return _stored_setting(payload.key, payload.value)
+
+    async def update_setting(_db, setting, payload):
+        return _stored_setting(setting.key, payload.value)
+
+    monkeypatch.setattr(system_router.repo, "get_setting_by_key", find_setting)
+    monkeypatch.setattr(system_router.repo, "create_setting", create_setting)
+    created = await create_new_setting(
+        SystemSettingCreate(key="maintenance_mode", value={}),
+        FakeAuditDB(),
+        _editor_user(),
+    )
+    assert created.key == "maintenance_mode"
+
+    async def find_existing(_db, key):
+        return _stored_setting(key, {})
+
+    monkeypatch.setattr(system_router.repo, "get_setting_by_key", find_existing)
+    monkeypatch.setattr(system_router.repo, "update_setting", update_setting)
+    updated = await update_existing_setting(
+        "maintenance_mode",
+        SystemSettingUpdate(value={"enabled": True}),
+        FakeAuditDB(),
+        _editor_user(),
+    )
+    assert updated.value == {"enabled": True}
+
+
+@pytest.mark.asyncio
+async def test_editor_uppercase_kpi_key_still_forbidden(monkeypatch):
+    """The gate lowercases the key — casing must not bypass it."""
+    monkeypatch.setattr(system_router.repo, "get_setting_by_key", _none_setting)
+    with pytest.raises(HTTPException) as exc_info:
+        await create_new_setting(
+            SystemSettingCreate(
+                key=KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY.upper(),
+                value={"enabled": True},
+            ),
+            FakeAuditDB(),
+            _editor_user(),
+        )
+    assert exc_info.value.status_code == 403
+
+
+async def _none_setting(_db, _key):
+    return None

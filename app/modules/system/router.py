@@ -187,6 +187,14 @@ def _require_super_admin_audit_retention(user: User) -> None:
         )
 
 
+def _require_super_admin_kpi_settings(user: User) -> None:
+    if not user.role or user.role.name != "Super Admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a Super Admin can manage KPI settings.",
+        )
+
+
 def _require_super_admin_user_security(user: User) -> None:
     if not user.role or user.role.name != "Super Admin":
         raise HTTPException(
@@ -598,6 +606,11 @@ async def create_new_setting(
     enforce_permission(current_user, SYSTEM_SETTINGS_EDIT_PERMISSION)
     if payload.key.lower() == AUDIT_RETENTION_YEARS_KEY:
         _require_super_admin_audit_retention(current_user)
+    if payload.key.lower() in (
+        KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY,
+        KPI_SYSTEM_ATTENDANCE_ENABLED_KEY,
+    ):
+        _require_super_admin_kpi_settings(current_user)
     if "api_key" in payload.key.lower().replace("-", "_") or "apikey" in payload.key.lower():
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -966,6 +979,11 @@ async def update_existing_setting(
     enforce_permission(current_user, SYSTEM_SETTINGS_EDIT_PERMISSION)
     if key.lower() == AUDIT_RETENTION_YEARS_KEY:
         _require_super_admin_audit_retention(current_user)
+    if key.lower() in (
+        KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY,
+        KPI_SYSTEM_ATTENDANCE_ENABLED_KEY,
+    ):
+        _require_super_admin_kpi_settings(current_user)
     if "api_key" in key.lower().replace("-", "_") or "apikey" in key.lower():
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
