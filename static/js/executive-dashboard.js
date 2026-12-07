@@ -404,7 +404,12 @@
       return null;
     }
     options.forEach(option => {
-      const label = `${option.label} · ${String(option.status).replaceAll('_', ' ')}`;
+      // A period without a stored status must never leak "undefined"
+      // into the label — it is the current period.
+      const statusLabel = option.status
+        ? String(option.status).replaceAll('_', ' ')
+        : 'Current period';
+      const label = `${option.label} · ${statusLabel}`;
       period.add(new Option(label, option.id));
     });
     const selectedId = options.some(option => option.id === previousSelection)

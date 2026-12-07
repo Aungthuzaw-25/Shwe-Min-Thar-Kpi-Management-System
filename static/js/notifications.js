@@ -22,8 +22,12 @@
         return container;
     }
 
-    function showToast(message, type = "info", duration = 4500, options = {}) {
+    // Toast queue: at most ONE toast is visible at a time. A new toast
+    // replaces the one on screen immediately (no stacking, no overlap
+    // with the topbar) instead of piling up below it.
+    function showToast(message, type = "info", duration = 4000, options = {}) {
         const container = ensureContainer();
+        container.querySelectorAll(".app-toast").forEach((old) => old.remove());
         const toast = document.createElement("div");
         const kind = ["success", "error", "warning", "info"].includes(type) ? type : "info";
         const rawMessage = String(message || "");

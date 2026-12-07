@@ -323,6 +323,20 @@
 .kd-page .kd-section { min-width: 0; }
 .kd-page .kd-primary-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--kd-gap); }
 .kd-page #primaryCards > section { grid-column: span 3; display: flex; min-height: 220px; flex-direction: column; align-items: flex-start; gap: 12px; padding: 20px; }
+/* No-data empty state: one card spanning the whole primary row
+   (icon + one line + import CTA) instead of a wall of "—". */
+.kd-page #primaryCards > section.exec-primary-empty {
+  grid-column: 1 / -1;
+  min-height: 0;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 32px 20px;
+}
+.kd-page .exec-empty-icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 999px; background: var(--kd-accent-soft); color: var(--kd-accent); }
+.kd-page .exec-empty-icon svg { width: 24px; height: 24px; }
+.kd-page .exec-empty-text { margin: 0; color: var(--kd-muted); font-size: 14px; }
+.kd-page .exec-empty-cta { margin-top: 6px; text-decoration: none; }
 .kd-page #primaryCards > section:nth-child(2) { --kd-tone: var(--kd-success); --kd-tone-soft: var(--kd-success-soft); }
 .kd-page #primaryCards > section:nth-child(3) { --kd-tone: var(--kd-warning); --kd-tone-soft: var(--kd-warning-soft); }
 .kd-page #primaryCards > section:nth-child(4) { --kd-tone: var(--kd-danger); --kd-tone-soft: var(--kd-danger-soft); }

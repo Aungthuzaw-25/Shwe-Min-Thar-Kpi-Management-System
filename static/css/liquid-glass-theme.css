@@ -735,20 +735,44 @@ body.app-shell {
 @media (max-width: 767px) {
   .app-shell #mainSidebar {
     width: min(290px, 86vw);
+    /* Off-canvas drawer, not a floating card: the 10px margin from the
+       <=1023px block above would peek out as a sliver when the drawer is
+       translated -100% off screen, so it is zeroed here (this block
+       comes after it, same selector, so this wins). */
+    margin: 0;
   }
 
   .app-shell .app-topbar {
     min-height: 56px;
     padding: 0 14px;
-    border-radius: 20px 20px 0 0;
+    gap: 12px;
+    /* ONE unified mobile header: flush bar, no rounded pill. */
+    border-radius: 0;
+  }
+
+  /* ONE unified mobile header: the brand + hamburger bar now lives inside
+     the topbar, so it must not paint its own block — the header is the bar.
+     (body.app-shell beats the role-theme background on equal classes.) */
+  body.app-shell .app-topbar .exec-mobile-sidebar-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .app-shell main.flex-1 {
-    border-radius: 20px;
+    /* Flush header: the 10px margin from the <=1023px block above would
+       inset the single bar as a floating pill. */
+    margin: 0;
+    border-radius: 0;
   }
 
   .app-shell #mainSidebar {
-    border-radius: 20px;
+    border-radius: 0;
   }
 
   .app-shell .app-topbar__context {

@@ -384,8 +384,28 @@
   }
 
   function renderScorecards(options) {
-    renderPrimaryScorecards(options);
+    // No finalized results is a NO-DATA state, not an error: the
+    // scorecards become one designed empty state (icon + one line +
+    // import CTA) instead of a wall of "—". The red error banner
+    // stays reserved for real fetch failures (showDashboardError).
+    const summaryAvailable = options.hasPeriod
+      && (options.executiveSummary || {}).status === 'available';
+    if (!summaryAvailable) {
+      renderNoDataEmptyState();
+    } else {
+      renderPrimaryScorecards(options);
+    }
     renderSecondaryScorecards(options);
+  }
+
+  function renderNoDataEmptyState() {
+    document.getElementById('primaryCards').innerHTML = `
+      <section class="exec-primary-card exec-primary-empty" aria-labelledby="noDataEmptyHeading">
+        <span class="exec-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19h16M6 16l4-5 3 3 5-8"/><path d="M15 6h3v3"/></svg></span>
+        <h2 id="noDataEmptyHeading" class="exec-eyebrow">No finalized results yet</h2>
+        <p class="exec-empty-text">Import a KPI template to calculate the first results for this period.</p>
+        <a class="kd-button exec-button exec-empty-cta" href="/superadmin/kpi-upload">Import template</a>
+      </section>`;
   }
 
   function renderPrimaryScorecards(options) {

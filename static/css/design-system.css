@@ -411,14 +411,23 @@ main .rounded-2xl, main .rounded-3xl { border-radius: var(--radius-lg); }
 
 @media (max-width: 767px) {
   :root { --topbar-height: 56px; }
-  #mainSidebar { width: min(290px, 86vw); }
   .app-topbar { padding: 0 16px; }
   .app-topbar__context { display: none; }
+  /* With the context hidden the actions would sit at the left edge;
+     keep them right-aligned, avatar only (name/role hidden). */
+  .app-topbar__actions { margin-left: auto; }
+  .app-topbar__user { display: none; }
+  /* Mobile: sign-out lives in the hamburger drawer — but ONLY where the
+     drawer exists (SA/Admin pages carry .exec-mobile-sidebar-toggle).
+     Other roles have no drawer, so their topbar sign-out stays. */
+  .app-shell:has(.exec-mobile-sidebar-toggle) .app-topbar__actions > button[aria-label="Sign out"] {
+    display: none;
+  }
   .app-topbar__identity { max-width: 150px; }
   .app-topbar__user span { display: none; }
   .page-header, .app-page-header { flex-direction: column; padding-top: 20px; }
   .app-card { padding: 16px; }
-  .app-toast-container { top: 64px; right: 16px; }
+  .app-toast-container { top: 68px; right: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

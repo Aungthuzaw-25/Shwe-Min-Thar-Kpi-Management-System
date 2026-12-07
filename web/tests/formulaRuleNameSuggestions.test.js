@@ -83,6 +83,18 @@ describe('Formula Builder rule-name suggestions', () => {
     expect(css).toContain('.kg-rule-suggest{position:absolute');
   });
 
+  it('flips the dropdown above the field when there is no room below', () => {
+    // Deferred from the rule-name branch: the helper + --above CSS
+    // already exist on the UI polish branch, so the rule renderer calls
+    // it exactly like the category renderer does.
+    const renderAt = js.indexOf('function renderRuleSuggestions');
+    const renderBody = js.slice(renderAt, js.indexOf('function addCategory'));
+    const appendAt = renderBody.indexOf('field.appendChild(box);');
+    expect(appendAt).toBeGreaterThan(-1);
+    expect(renderBody.slice(appendAt)).toContain('placeSuggestBox(box, field);');
+    expect(css).toContain('.kg-category-suggest.kg-suggest--above,.kg-rule-suggest.kg-suggest--above{top:auto;bottom:100%;margin-top:0;margin-bottom:4px}');
+  });
+
   it('leaves the existing category chips untouched', () => {
     expect(js).toContain('kg-category-suggest');
     expect(js).toContain("`${API_BASE}/categories/available`");

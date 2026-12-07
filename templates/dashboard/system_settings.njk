@@ -206,11 +206,17 @@
                             </div>
                             <div class="space-y-3 sm:space-y-4">
                                 <label for="set_pwd_complex" class="flex items-center cursor-pointer group">
-                                    <input type="checkbox" id="set_pwd_complex" checked class="w-5 h-5 accent-blue-600 rounded border-gray-300 cursor-pointer shrink-0">
+                                    <span class="app-switch">
+                                        <input type="checkbox" id="set_pwd_complex" checked>
+                                        <span class="app-switch__track"><span class="app-switch__knob"></span></span>
+                                    </span>
                                     <span class="ml-3 text-xs sm:text-sm font-bold text-slate-700 group-hover:text-blue-950 transition-colors">Require Complexity (Uppercase, Numbers, Symbols)</span>
                                 </label>
                                 <label for="set_pwd_expire" class="flex items-center cursor-pointer group">
-                                    <input type="checkbox" id="set_pwd_expire" class="w-5 h-5 accent-blue-600 rounded border-gray-300 cursor-pointer shrink-0">
+                                    <span class="app-switch">
+                                        <input type="checkbox" id="set_pwd_expire">
+                                        <span class="app-switch__track"><span class="app-switch__knob"></span></span>
+                                    </span>
                                     <span class="ml-3 text-xs sm:text-sm font-bold text-slate-700 group-hover:text-blue-950 transition-colors">Force password change every 90 days</span>
                                 </label>
                             </div>
@@ -242,7 +248,10 @@
                         </div>
                     </div>
                     <label for="superadminLockoutEnabled" class="flex min-h-11 items-center gap-3 rounded-xl border border-gray-200 p-4">
-                        <input id="superadminLockoutEnabled" type="checkbox" checked class="h-5 w-5 accent-blue-700">
+                        <span class="app-switch">
+                            <input id="superadminLockoutEnabled" type="checkbox" checked>
+                            <span class="app-switch__track"><span class="app-switch__knob"></span></span>
+                        </span>
                         <span>
                             <span class="block text-sm font-bold text-slate-800">Enable Account Lockout for Super Admin</span>
                             <span class="mt-1 block text-xs text-slate-500">When disabled, Super Admin accounts are exempt from failed-login lockouts.</span>

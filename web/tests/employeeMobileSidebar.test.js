@@ -50,7 +50,9 @@ describe('employee mobile sidebar button', () => {
     // now also carries md:hidden — Tailwind hides it at >=768px even
     // if the plain-CSS cascade is ever beaten. Below 768px md:hidden
     // does not apply, so the hamburger still opens the sidebar.
-    expect(admin).toContain('class="exec-mobile-sidebar-toggle md:hidden flex items-center justify-between');
+    // (2026-11-25 one-bar: the div moved INSIDE the header, so it no
+    // longer needs justify-between — the header spaces the row.)
+    expect(admin).toContain('class="exec-mobile-sidebar-toggle md:hidden flex items-center');
     expect(admin).toContain('aria-label="Open navigation menu"');
   });
 });
