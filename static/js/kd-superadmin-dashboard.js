@@ -434,7 +434,8 @@
       '<path d="M12 3 2.8 20h18.4L12 3zm0 6v5m0 3h.01"/>',
     ];
     document.querySelectorAll("#primaryCards > section").forEach((card, index) => {
-      if (card.querySelector(".kd-icon-tile")) return;
+      // Cards with their own icon (e.g. the no-data empty state) are left alone.
+      if (card.querySelector(".kd-icon-tile, .exec-empty-icon")) return;
       const tile = document.createElement("span");
       tile.className = "kd-icon-tile";
       tile.setAttribute("aria-hidden", "true");

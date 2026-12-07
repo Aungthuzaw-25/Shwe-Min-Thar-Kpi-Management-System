@@ -245,7 +245,7 @@
     </main>
 
     <!-- GLOBAL TOAST NOTIFICATIONS CONTAINER -->
-    <div id="toastContainer" class="fixed top-5 right-5 z-[9999] flex flex-col gap-2 max-w-[90%] sm:max-w-md w-full items-end"></div>
+    <div id="toastContainer" class="app-toast-container"></div>
 
     <!-- CORE JAVASCRIPT SYSTEM -->
     <script>
@@ -273,7 +273,10 @@
 
             toast.className = `flex items-start p-3 sm:p-4 mb-3 border-l-4 rounded-xl shadow-lg w-full bg-white ${bgColor} toast-enter pointer-events-auto`;
             toast.innerHTML = `${icon}<div class="text-xs sm:text-sm font-medium flex-1">${window.escapeHTML(message)}</div>`;
-            
+
+            // Toast queue: at most one toast at a time — a new toast
+            // replaces the one on screen instead of stacking below it.
+            container.replaceChildren();
             container.appendChild(toast);
             setTimeout(() => {
                 toast.classList.replace('toast-enter', 'toast-exit');

@@ -17,6 +17,11 @@
   box-shadow: none;
 }
 .executive-header, .executive-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+/* The hero title must never wrap mid-phrase ("Personal KPI /
+   Overview"): when the title + filter row no longer fit side by
+   side, the filters drop below the title at any width. */
+.executive-header { flex-wrap: wrap; }
+.executive-header > div:first-child { flex: 1 1 auto; min-width: 0; }
 .executive-header { margin-bottom: 2rem; }
 .executive-header h1 { margin: .35rem 0; font-size: clamp(1.5rem, 2.5vw, 2rem); letter-spacing: -.03em; font-weight: 750; }
 .executive-subtitle, .executive-panel-meta, .executive-updated { color: var(--legacy-muted); font-size: .78rem; }

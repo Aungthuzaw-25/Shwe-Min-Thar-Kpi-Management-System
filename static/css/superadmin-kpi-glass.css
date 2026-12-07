@@ -1742,6 +1742,9 @@ color:#FFFFFF!important
 /* Rule-name suggestions reuse the same dropdown + chips; the metric
    name field is the positioning anchor, same as the category field. */
 .kg-modal .kg-metric-name-field{position:relative}
+/* A suggestion box flips above its field when there is no room below
+   (placeSuggestBox adds .kg-suggest--above). */
+.kg-category-suggest.kg-suggest--above,.kg-rule-suggest.kg-suggest--above{top:auto;bottom:100%;margin-top:0;margin-bottom:4px}
 .kg-suggest-chip{text-align:left;padding:8px 10px;border-radius:8px;font-size:13px;font-weight:700;color:#1e293b;background:transparent;border:0;cursor:pointer}
 .kg-suggest-chip:hover{background:#eff6ff}
 .kg-suggest-chip:focus-visible{outline:2px solid #2563eb;outline-offset:1px}

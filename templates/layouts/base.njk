@@ -317,17 +317,19 @@
     <!-- MAIN CONTENT INJECTION -->
     <main class="flex-1 flex flex-col h-full overflow-hidden min-w-0 bg-gray-50/50 relative z-10">
         
-        <!-- 📱 MOBILE RESPONSIVE FIX: Functional Mobile Menu Toggle -->
-        {% if user_role in ['Super Admin', 'Admin'] %}
-        <div class="exec-mobile-sidebar-toggle md:hidden flex items-center justify-between bg-kpi-red text-white p-4 shrink-0 shadow-md z-10">
-            <h1 class="text-lg font-bold tracking-wide truncate min-w-0 pr-3">{{ brand.company_name or "Shwe Min Thar" }}</h1>
-            <button type="button" class="exec-mobile-sidebar-button text-white hover:text-red-200 focus:outline-none" onclick="toggleMobileSidebar()" aria-label="Open navigation menu" aria-controls="mainSidebar" aria-expanded="false">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-            </button>
-        </div>
-        {% endif %}
-
         <header class="app-topbar">
+            <!-- 📱 Mobile: the brand + hamburger live INSIDE the topbar so the
+                 header is ONE bar (brand + menu + bell + avatar), not two
+                 stacked pills. Desktop: md:hidden keeps it hidden. -->
+            {% if user_role in ['Super Admin', 'Admin'] %}
+            <div class="exec-mobile-sidebar-toggle md:hidden flex items-center text-white shrink-0">
+                <h1 class="text-lg font-bold tracking-wide truncate whitespace-nowrap min-w-0">{{ brand.company_name or "Shwe Min Thar" }}</h1>
+                <button type="button" class="exec-mobile-sidebar-button shrink-0 text-white hover:text-red-200 focus:outline-none" onclick="toggleMobileSidebar()" aria-label="Open navigation menu" aria-controls="mainSidebar" aria-expanded="false">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+            </div>
+            {% endif %}
+
             <div class="app-topbar__context">
                 <p class="app-topbar__eyebrow">Enterprise performance platform</p>
                 <p class="app-topbar__title">{% block shell_context %}{{ user_role or 'Workspace' }} workspace{% endblock %}</p>
@@ -356,7 +358,7 @@
     </main>
 
     <!-- GLOBAL TOAST NOTIFICATIONS CONTAINER -->
-    <div id="toastContainer" class="fixed top-5 right-5 z-[9999] flex flex-col space-y-3 max-w-[90%] sm:max-w-md w-full items-end"></div>
+    <div id="toastContainer" class="app-toast-container"></div>
 
     <!-- 🌟 GLOBAL SCRIPTS 🌟 -->
     <script>
@@ -384,7 +386,10 @@
 
             toast.className = `flex items-start p-3 sm:p-4 mb-3 border-l-4 rounded-xl shadow-lg w-full bg-white ${bgColor} toast-enter pointer-events-auto`;
             toast.innerHTML = `${icon}<div class="text-xs sm:text-sm font-medium flex-1">${window.escapeHTML(message)}</div>`;
-            
+
+            // Toast queue: at most one toast at a time — a new toast
+            // replaces the one on screen instead of stacking below it.
+            container.replaceChildren();
             container.appendChild(toast);
             setTimeout(() => {
                 toast.classList.replace('toast-enter', 'toast-exit');

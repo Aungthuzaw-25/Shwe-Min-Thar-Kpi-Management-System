@@ -1,6 +1,9 @@
 .app-toast-container {
     position: fixed;
-    top: 1.25rem;
+    /* Below the 56px topbar (never overlapping it). The mobile header
+       stacks a second 56px bar above the topbar, so the offset grows
+       there; see the media query below. */
+    top: 76px;
     right: 1.25rem;
     z-index: 10000;
     display: flex;
@@ -105,6 +108,11 @@
     .app-confirm-content p, .app-confirm-content small { color: #cbd5e1; }
     .app-unlock-request-details dd { color: #f8fafc; }
     .app-prompt-input { background: #1c2b3a; color: #f8fafc; border-color: #475569; }
+}
+
+@media (max-width: 767px) {
+    /* Mobile header = ONE 56px bar; toasts sit 12px below it. */
+    .app-toast-container { top: 68px; right: 12px; }
 }
 
 @media (max-width: 520px) {

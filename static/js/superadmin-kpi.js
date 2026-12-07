@@ -1070,6 +1070,22 @@ const API_BASE = "/api/v1/kpi";
         document.querySelectorAll('.kg-category-suggest').forEach((el) => el.remove());
     }
 
+    // Suggestion dropdown placement: the box opens below the field by
+    // default, but near the bottom of the modal it would cover the
+    // field row below it — so it flips above the field when there is
+    // not enough room below and more room above. Called right after
+    // the box is appended (its height is measurable then).
+    function placeSuggestBox(box, field) {
+        const panel = field.closest('.kg-modal-body')
+            || field.closest('.kg-modal-panel')
+            || field.closest('[data-kpi-modal]');
+        const panelRect = panel ? panel.getBoundingClientRect() : null;
+        const fieldRect = field.getBoundingClientRect();
+        const below = panelRect ? panelRect.bottom - fieldRect.bottom : window.innerHeight - fieldRect.bottom;
+        const above = panelRect ? fieldRect.top - panelRect.top : fieldRect.top;
+        box.classList.toggle('kg-suggest--above', below < box.offsetHeight && above > below);
+    }
+
     function renderCategorySuggestions(input) {
         closeCategorySuggestions();
         if (!categorySuggestions || input.readOnly || input.disabled) return;
@@ -1089,6 +1105,7 @@ const API_BASE = "/api/v1/kpi";
             `<button type="button" class="kg-suggest-chip" role="option" data-suggest-name="${escapeHTML(name)}">${escapeHTML(name)}</button>`,
         ).join('');
         field.appendChild(box);
+        placeSuggestBox(box, field);
     }
 
     // Rule-name suggestions for the Formula Builder — same exact-match
@@ -1180,6 +1197,7 @@ const API_BASE = "/api/v1/kpi";
             `<button type="button" class="kg-suggest-chip" role="option" data-suggest-name="${escapeHTML(name)}">${escapeHTML(name)}</button>`,
         ).join('');
         field.appendChild(box);
+        placeSuggestBox(box, field);
     }
 
     function addCategory(catData = null) {

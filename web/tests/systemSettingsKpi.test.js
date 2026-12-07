@@ -46,8 +46,8 @@ describe('System Settings KPI section (Phase 1)', () => {
     // Same real toggle switch as the UI polish batch (44px track +
     // knob): the bordered label row stays, the checkbox is wrapped in
     // .app-switch — same id, same .checked, same change events.
-    // (The lockout row on this branch still uses the old checkbox;
-    // its own conversion rides the UI polish branch.)
+    // (The lockout row's own conversion rides the UI polish branch,
+    // which this rebase carries.)
     expect(template).toContain('id="superadminLockoutEnabled"');
     expect(section).toContain('<span class="app-switch">');
     expect(section).toContain('<input id="kpiAllowCustomPeriodUpload" type="checkbox">');
