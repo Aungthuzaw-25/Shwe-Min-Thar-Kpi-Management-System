@@ -23,6 +23,36 @@ def standardize_key(key_str: str) -> str:
     return re.sub(r"\s+", " ", str(key_str).strip().lower())
 
 
+def missing_target_actuals(formula, task_data: dict | None) -> bool:
+    """True when the formula has TARGET categories but no actual was
+    supplied for any of them.
+
+    TARGET actuals exist only in the monthly upload's ``task_data``
+    (the spreadsheet's TARGET-category columns; a blank cell fails
+    upload validation, so a successful upload always carries every
+    applicable TARGET key, even a 0.0). Every other calculation path
+    (task-review trigger, weekly/monthly rollups, explicit and bulk
+    recalc) runs with ``task_data=None`` — and the scorer returns
+    0.0 for a TARGET category missing from the merged data, which
+    would overwrite the stored score with TARGET = 0. Callers use
+    this to skip those recalcs entirely: TARGET formulas change
+    only via upload. Key presence counts, not the value — an
+    explicit 0.0 actual is a real upload value, not a missing one.
+    """
+    categories = getattr(formula, "categories", None) or []
+    target_names = {
+        standardize_key(category.get("name", ""))
+        for category in categories
+        if isinstance(category, dict)
+        and category.get("evaluation_type") == "TARGET"
+    }
+    target_names.discard("")
+    if not target_names:
+        return False
+    supplied = {standardize_key(key) for key in (task_data or {})}
+    return target_names.isdisjoint(supplied)
+
+
 def _find_assigned_target(targets, std_cat_name: str, dept_id):
     """Find the best matching target, preferring department-specific over global."""
     assigned_target = None
