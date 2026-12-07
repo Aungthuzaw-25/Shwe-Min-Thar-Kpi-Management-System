@@ -35,6 +35,12 @@ from app.modules.system.audit_log_retention import (
     AUDIT_RETENTION_YEARS_KEY,
     normalize_audit_retention_years,
 )
+from app.modules.system.kpi_settings import (
+    KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY,
+    KPI_SYSTEM_ATTENDANCE_ENABLED_KEY,
+    normalize_kpi_allow_custom_period_upload,
+    normalize_kpi_system_attendance_enabled,
+)
 from app.modules.system.schemas import (
     SystemHealthResponse,
     BrandResponse,
@@ -108,6 +114,16 @@ def _sanitize_setting_value(key: str, value: dict) -> dict:
     elif key.lower() == AUDIT_RETENTION_YEARS_KEY:
         try:
             sanitized = normalize_audit_retention_years(sanitized)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    elif key.lower() == KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY:
+        try:
+            sanitized = normalize_kpi_allow_custom_period_upload(sanitized)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    elif key.lower() == KPI_SYSTEM_ATTENDANCE_ENABLED_KEY:
+        try:
+            sanitized = normalize_kpi_system_attendance_enabled(sanitized)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     elif key.lower() == branding.GENERAL_SETTINGS_KEY:
@@ -612,6 +628,21 @@ async def create_new_setting(
             table_name="system_settings",
             record_id=str(created.id),
             old_value={"key": created.key, "value": {"retention_years": 0}},
+            new_value={"key": created.key, "value": created.value},
+        ))
+        await db.commit()
+    if payload.key.lower() in (
+        KPI_ALLOW_CUSTOM_PERIOD_UPLOAD_KEY,
+        KPI_SYSTEM_ATTENDANCE_ENABLED_KEY,
+    ):
+        # First set of a KPI toggle is a change from the default
+        # (OFF) — audit it like an update.
+        db.add(AuditLog(
+            user_id=current_user.id,
+            action="UPDATE",
+            table_name="system_settings",
+            record_id=str(created.id),
+            old_value={"key": created.key, "value": {"enabled": False}},
             new_value={"key": created.key, "value": created.value},
         ))
         await db.commit()

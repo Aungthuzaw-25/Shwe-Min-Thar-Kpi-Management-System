@@ -42,7 +42,7 @@ function registerPage(app, path, template, { allowedRoles, employee = false, ext
   }));
 }
 
-const SETTINGS_VIEWS = ["general", "email", "security", "maintenance", "user-security"];
+const SETTINGS_VIEWS = ["general", "email", "security", "maintenance", "user-security", "kpi"];
 
 // System Settings split: ?view= wins, legacy ?tab= maps identically,
 // anything else → general (never blank).

@@ -9,7 +9,7 @@ const template = read('templates/dashboard/system_settings.njk');
 const base = read('templates/layouts/base.njk');
 const routes = read('web/src/routes/dashboard.js');
 
-const VIEWS = ['general', 'email', 'security', 'maintenance', 'user-security'];
+const VIEWS = ['general', 'email', 'security', 'maintenance', 'user-security', 'kpi'];
 
 describe('System Settings split views', () => {
   it('renders only the current view server-side, whitelisted, never blank', () => {
@@ -17,7 +17,7 @@ describe('System Settings split views', () => {
       expect(template).toContain(`{% if settings_view == '${view}' %}`);
     }
     expect(template).toContain(
-      "settings_view if settings_view in ['general', 'email', 'security', 'maintenance', 'user-security'] else 'general'",
+      "settings_view if settings_view in ['general', 'email', 'security', 'maintenance', 'user-security', 'kpi'] else 'general'",
     );
   });
 
@@ -39,8 +39,8 @@ describe('System Settings split views', () => {
     expect(auditAt).toBeGreaterThan(maintenanceAt);
   });
 
-  it('shows Save All on every view except User Settings', () => {
-    expect(template).toContain("{% if settings_view != 'user-security' %}");
+  it('shows Save All on every view except User Settings and KPI Settings', () => {
+    expect(template).toContain("{% if settings_view != 'user-security' and settings_view != 'kpi' %}");
     expect(template).toContain('id="saveSettingsBtn"');
   });
 
@@ -69,7 +69,7 @@ describe('System Settings split views', () => {
     const block = routes.slice(routes.indexOf('"/system-settings"'));
     expect(block).toContain('settings_view');
     expect(block).toContain('resolveSettingsView');
-    expect(routes).toContain('"general", "email", "security", "maintenance", "user-security"');
+    expect(routes).toContain('"general", "email", "security", "maintenance", "user-security", "kpi"');
   });
 
   it('has exactly ONE Company Name field — the Trademark one (no duplicate in Localization)', () => {
@@ -97,10 +97,10 @@ describe('System Settings split views', () => {
     expect(template).toContain("document.getElementById('set_timezone')");
   });
 
-  it('gives the sidebar exactly the 5 photo-label children, in photo order', () => {
+  it('gives the sidebar exactly the 6 children, KPI Settings last, in order', () => {
     const panelStart = base.indexOf('id="sidebar-submenu-system_settings"');
     const panel = base.slice(panelStart, base.indexOf('</div>', panelStart));
-    const labels = ['General Info', 'Email Configuration', 'Security Policy', 'Maintenance', 'User Settings'];
+    const labels = ['General Info', 'Email Configuration', 'Security Policy', 'Maintenance', 'User Settings', 'KPI Settings'];
     let last = -1;
     for (const label of labels) {
       const at = panel.indexOf(`>${label}<`);
@@ -108,6 +108,7 @@ describe('System Settings split views', () => {
       last = at;
     }
     expect(panel).toContain('/system-settings?view=user-security');
+    expect(panel).toContain('/system-settings?view=kpi');
     expect(panel).not.toContain('Company & Localization');
   });
 });

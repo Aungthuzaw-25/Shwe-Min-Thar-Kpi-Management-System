@@ -6,7 +6,7 @@ import math
 import os
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
 from uuid import UUID
@@ -57,7 +57,11 @@ from app.modules.kpi.models import (
     KpiUploadJobStatus,
     PeriodType,
 )
-from app.modules.kpi.period_ranges import calendar_period_range
+from app.modules.kpi.period_ranges import (
+    calendar_period_range,
+    normalize_calendar_range,
+)
+from app.modules.system.kpi_settings import get_kpi_allow_custom_period_upload
 from app.modules.kpi.upload_contract import (
     EMPLOYEE_HEADERS,
     HeaderContract,
@@ -115,7 +119,33 @@ def _period_month_range(period: KPIPeriod):
     return expected
 
 
-def _assert_importable_period(period: KPIPeriod | None) -> KPIPeriod:
+def _single_month_label(period: KPIPeriod) -> str | None:
+    """``"YYYY-MM"`` when the period's covered days sit inside ONE
+    Yangon calendar month, else None.
+
+    Works for both end-date styles: a midnight end is already an
+    exclusive boundary, a later-in-the-day end includes that day
+    (``normalize_calendar_range`` advances it to the next midnight).
+    A full-month period also returns its month — callers check
+    ``_period_month_range`` first to tell full-month from custom.
+    """
+    try:
+        normalized = normalize_calendar_range(period.start_date, period.end_date)
+    except ValueError:
+        return None
+    start = normalized.start_inclusive
+    end_exclusive = normalized.end_exclusive
+    if start is None or end_exclusive is None or start >= end_exclusive:
+        return None
+    last_day = (end_exclusive - timedelta(days=1)).date()
+    if (start.year, start.month) != (last_day.year, last_day.month):
+        return None
+    return start.strftime("%Y-%m")
+
+
+def _assert_importable_period(
+    period: KPIPeriod | None, *, allow_custom_period: bool = False
+) -> KPIPeriod:
     if period is None or period.is_deleted:
         raise UploadValidationError("Select an available evaluation period.")
     if period.status not in EDITABLE_PERIOD_STATUSES:
@@ -123,9 +153,15 @@ def _assert_importable_period(period: KPIPeriod | None) -> KPIPeriod:
             "The selected evaluation period is not open for KPI imports."
         )
     if _period_month_range(period) is None:
-        raise UploadValidationError(
-            "The selected evaluation period must use complete monthly boundaries."
+        if allow_custom_period and _single_month_label(period) is not None:
+            return period
+        detail = (
+            "The selected evaluation period must sit inside a single "
+            "calendar month."
+            if allow_custom_period
+            else "The selected evaluation period must use complete monthly boundaries."
         )
+        raise UploadValidationError(detail)
     return period
 
 
@@ -135,9 +171,12 @@ async def _resolve_period(
     period_id: UUID | None,
     target_month: str | None,
 ) -> KPIPeriod:
+    allow_custom_period = await get_kpi_allow_custom_period_upload(db)
     if period_id is not None:
         period = await db.get(KPIPeriod, period_id)
-        return _assert_importable_period(period)
+        return _assert_importable_period(
+            period, allow_custom_period=allow_custom_period
+        )
 
     if target_month is None or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", target_month):
         raise UploadValidationError(
@@ -162,7 +201,9 @@ async def _resolve_period(
         raise UploadValidationError(
             "The selected month must match exactly one open evaluation period."
         )
-    return _assert_importable_period(matches[0])
+    return _assert_importable_period(
+        matches[0], allow_custom_period=allow_custom_period
+    )
 
 
 async def _resolve_user_formula(
@@ -642,15 +683,24 @@ async def list_import_periods(
             .order_by(KPIPeriod.start_date.desc(), KPIPeriod.id)
         )
     ).scalars().all()
-    return [
-        {
-            "id": str(period.id),
-            "label": period.label,
-            "month": _period_month_range(period).start_inclusive.strftime("%Y-%m"),
-        }
-        for period in periods
-        if _period_month_range(period) is not None
-    ]
+    allow_custom_period = await get_kpi_allow_custom_period_upload(db)
+    items = []
+    for period in periods:
+        month_range = _period_month_range(period)
+        if month_range is not None:
+            month = month_range.start_inclusive.strftime("%Y-%m")
+        elif allow_custom_period:
+            # Custom period inside one calendar month: the month is
+            # unambiguous (start and last day share it).
+            month = _single_month_label(period)
+            if month is None:
+                continue
+        else:
+            continue
+        items.append(
+            {"id": str(period.id), "label": period.label, "month": month}
+        )
+    return items
 
 
 @router.get("/periods", summary="List evaluation periods available for KPI import")
@@ -673,7 +723,10 @@ async def export_kpi_template(
 ):
     enforce_permission(current_user, "report.export")
     try:
-        period = _assert_importable_period(await db.get(KPIPeriod, period_id))
+        period = _assert_importable_period(
+            await db.get(KPIPeriod, period_id),
+            allow_custom_period=await get_kpi_allow_custom_period_upload(db),
+        )
         department_ids = await get_authorized_department_ids(db, current_user)
         users = (
             await db.execute(_scoped_active_users_statement(department_ids))
