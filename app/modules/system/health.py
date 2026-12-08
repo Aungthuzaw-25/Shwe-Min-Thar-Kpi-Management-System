@@ -120,7 +120,12 @@ def _get_code_heads() -> set[str] | None:
     return _CODE_HEADS
 
 
-async def _check_db(db: AsyncSession, *, latency_ms: int | None = None) -> dict:
+async def _check_db(
+    db: AsyncSession,
+    *,
+    latency_ms: int | None = None,
+    pool_snapshot: dict | None = None,
+) -> dict:
     # When the caller already measured the SELECT 1 latency on the request
     # session (collect_system_health does this before the fan-out), use it:
     # a probe timed inside the concurrent gather measures queue wait
@@ -158,21 +163,32 @@ async def _check_db(db: AsyncSession, *, latency_ms: int | None = None) -> dict:
     if db_version is not None and code_heads:
         head_match = db_version in code_heads
 
-    pool_info = None
-    pool_pct = None
-    try:
-        pool = engine.pool
-        checked_out = pool.checkedout()
-        size = pool.size()
-        if size:
-            pool_pct = round(checked_out * 100 / size)
-            pool_info = {
-                "checked_out": checked_out,
-                "size": size,
-                "checked_out_pct": pool_pct,
-            }
-    except Exception:
+    # The pool reading, when the caller already took it: the snapshot
+    # must come from BEFORE the health fan-out (collect_system_health
+    # takes it on the route session, like the latency probe above).
+    # Reading the pool inside this check counts the fan-out's own seven
+    # sessions plus the route session, so the pool looks >=80% full even
+    # at rest and FAILs at >=100% under any normal page load — the
+    # check was measuring itself. Callers without a snapshot keep the
+    # old inline reading.
+    pool_info = pool_snapshot
+    pool_pct = pool_info["checked_out_pct"] if pool_info else None
+    if pool_snapshot is None:
         pool_info = None
+        pool_pct = None
+        try:
+            pool = engine.pool
+            checked_out = pool.checkedout()
+            size = pool.size()
+            if size:
+                pool_pct = round(checked_out * 100 / size)
+                pool_info = {
+                    "checked_out": checked_out,
+                    "size": size,
+                    "checked_out_pct": pool_pct,
+                }
+        except Exception:
+            pool_info = None
 
     status = OK
     message = "The database is responding normally."
@@ -814,6 +830,23 @@ async def collect_system_health(db: AsyncSession) -> dict:
         # _check_db re-probes on its own session and reports unreachable.
         db_latency_ms = None
 
+    # Pool snapshot BEFORE the fan-out (see _check_db): the seven
+    # checks run on separate sessions, so a reading taken inside the
+    # gather counts those sessions as load. In-memory read, no SQL.
+    pool_snapshot = None
+    try:
+        _pool = engine.pool
+        _checked_out = _pool.checkedout()
+        _size = _pool.size()
+        if _size:
+            pool_snapshot = {
+                "checked_out": _checked_out,
+                "size": _size,
+                "checked_out_pct": round(_checked_out * 100 / _size),
+            }
+    except Exception:
+        pool_snapshot = None
+
     # F8 (2026-11-06): the seven components are independent, so they
     # run concurrently on separate sessions instead of one wave each.
     # Same checks, same payload — only execution order changed. The
@@ -832,7 +865,9 @@ async def collect_system_health(db: AsyncSession) -> dict:
     results = await gather_on_sessions(
         db,
         [
-            lambda s: _check_db(s, latency_ms=db_latency_ms),
+            lambda s: _check_db(
+                s, latency_ms=db_latency_ms, pool_snapshot=pool_snapshot
+            ),
             lambda s: _check_data_integrity(s),
             lambda s: _check_data_flow(s, now),
             lambda s: _check_security(s, now, active_sessions),

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
+from app.core.cache import cached_json
 from app.core.dependencies import (
     enforce_department_scope,
     enforce_permission,
@@ -89,14 +90,27 @@ async def get_departments(
     scope_user_id = None
     if not current_user.role or current_user.role.name not in {"Super Admin", "HR"}:
         scope_user_id = current_user.id
-    return await department_repo.list_departments_with_member_counts(
-        db,
-        is_deleted=not is_active,
-        sort_desc=(sort == "member_count_desc"),
-        skip=skip,
-        limit=limit,
-        scope_user_id=scope_user_id,
+    # Cached 60s per viewer + filters (same TTL as the dashboard
+    # summaries). The list is one round trip on a remote database, and
+    # it is fetched on nearly every page load (selectors, Users page).
+    # Freshness is kept by the reference-data purge: department and
+    # user writes purge the "departments" prefix, so an API-driven
+    # membership change shows on the very next list call, as before.
+    key = (
+        f"{scope_user_id or 'all'}:{is_active}:{sort}:{skip}:{limit}"
     )
+
+    async def _load():
+        return await department_repo.list_departments_with_member_counts(
+            db,
+            is_deleted=not is_active,
+            sort_desc=(sort == "member_count_desc"),
+            skip=skip,
+            limit=limit,
+            scope_user_id=scope_user_id,
+        )
+
+    return await cached_json("departments", key, 60, _load)
 
 @router.get(
     "/{dept_id}",

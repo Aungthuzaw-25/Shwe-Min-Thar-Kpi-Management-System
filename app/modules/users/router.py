@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
+from app.core.cache import cached_json
 from app.core.dependencies import (
     GLOBAL_SCOPE_ROLES,
     enforce_department_scope,
@@ -794,14 +795,19 @@ async def delete_super_admin(
 @router.get('/roles/list', responses={403: {"description": "Forbidden"}})
 async def get_roles_list(db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     enforce_permission(current_user, PERM_USERS_VIEW)
-    stmt = select(Role)
-    result = await db.execute(stmt)
-    roles = result.scalars().all()
-    
-    if current_user.role.name != SUPER_ADMIN_ROLE_NAME:
-        roles = [r for r in roles if r.name != SUPER_ADMIN_ROLE_NAME]
-        
-    return [{"id": r.id, "name": r.name} for r in roles]
+    # Column query, not select(Role): Role.permissions is lazy="selectin",
+    # so loading Role entities fires a second query for every role's
+    # permissions — and this endpoint returns id + name only. Cached
+    # 60s per viewer (roles change via seed/deploy, never via the API);
+    # a viewer-role change is covered by the users-write purge.
+    async def _load():
+        rows = (await db.execute(select(Role.id, Role.name))).all()
+        roles = [{"id": r.id, "name": r.name} for r in rows]
+        if current_user.role.name != SUPER_ADMIN_ROLE_NAME:
+            roles = [r for r in roles if r["name"] != SUPER_ADMIN_ROLE_NAME]
+        return roles
+
+    return await cached_json("roles", str(current_user.id), 60, _load)
 
 # 🌟 PERFORMANCE FIX: Added skip and limit for pagination to avoid memory overload
 @router.get('/deleted/list', response_model=list[UserResponse], responses={500: {"description": "Internal Server Error"}})
@@ -813,10 +819,7 @@ async def get_deleted_users(
 ):
     enforce_permission(current_user, PERM_USERS_VIEW)
     try:
-        stmt = user_repo.get_user_base_query() if hasattr(user_repo, "get_user_base_query") else select(User).options(
-            selectinload(User.role),
-            selectinload(User.user_departments).selectinload(UserDepartment.department)
-        )
+        stmt = user_repo.get_user_list_query()
         stmt = stmt.where(User.is_deleted == True)
         # D4, mirrored from get_users: non-SA/HR callers see only
         # trashed users from their own departments (deleted
@@ -858,10 +861,7 @@ async def get_users(
     current_user: User = Depends(get_current_user)
 ):
     enforce_permission(current_user, PERM_USERS_VIEW)
-    stmt = user_repo.get_user_base_query() if hasattr(user_repo, "get_user_base_query") else select(User).options(
-        selectinload(User.role),
-        selectinload(User.user_departments).selectinload(UserDepartment.department)
-    )
+    stmt = user_repo.get_user_list_query()
     stmt = stmt.where(User.is_deleted == False)
     if is_active is not None:
         stmt = stmt.where(User.is_active == is_active)

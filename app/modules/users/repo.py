@@ -13,8 +13,31 @@ def get_user_base_query():
     return select(User).options(
         selectinload(User.role).selectinload(Role.permissions),
         selectinload(User.permission_overrides).selectinload(UserPermissionOverride.permission),
-        selectinload(User.position), 
+        selectinload(User.position),
         selectinload(User.user_departments).selectinload(UserDepartment.department)
+    )
+
+
+def get_user_list_query():
+    """List-only user query: loads only what serialize_user_obj reads.
+
+    The base query also eager-loads Role.permissions and the user's
+    permission overrides — those belong to the auth dependency's own
+    joined load (get_current_user) and no list row ever reads them, so
+    a list call pays one round trip per eager load for nothing. On a
+    remote database each round trip costs a full RTT, so the two list
+    endpoints use this lean shape (role name, position, departments).
+
+    The ``lazyload(Role.permissions)`` matters too: Role.permissions
+    is configured ``lazy="selectin"``, which is an EAGER default — any
+    load of Role entities pulls their permissions in a second query
+    even when nothing reads them (proven in the 2026-11-27 probe).
+    The auth service already suppresses it the same way.
+    """
+    return select(User).options(
+        selectinload(User.role).lazyload(Role.permissions),
+        selectinload(User.position),
+        selectinload(User.user_departments).selectinload(UserDepartment.department),
     )
 
 async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
