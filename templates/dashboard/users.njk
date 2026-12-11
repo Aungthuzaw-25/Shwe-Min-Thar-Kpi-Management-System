@@ -478,10 +478,14 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         void (async () => {
-            await fetchDropdownData();
+            // All three page fetches (roles, departments, users) start
+            // together — they are independent, so waiting for one must
+            // not delay the others (remote-DB round trips add up).
+            // applyUserView() picks the users URL (active vs deleted),
+            // so it runs before the fetches fire.
             canonicalizeUserViewUrl();
             applyUserView();
-            await loadCurrentViewUsers();
+            await Promise.all([fetchDropdownData(), loadCurrentViewUsers()]);
 
             document.getElementById('searchInput').addEventListener('input', function(e) {
                 searchTerm = e.target.value;
@@ -503,23 +507,32 @@
 
     async function fetchDropdownData() {
         try {
-            const roleRes = await fetch('/api/v1/users/roles/list');
+            // Roles + departments are independent — fetch them together
+            // (same Promise.all shape as department-kpi.js loadSelectors).
+            // Each fetch is catch-guarded so one network failure does not
+            // blank the other dropdown.
+            const [roleRes, deptRes] = await Promise.all([
+                fetch('/api/v1/users/roles/list').catch(() => null),
+                fetch('/api/v1/departments/').catch(() => null),
+            ]);
             // 🛡️ AUTH FIX: Redirect on session expiry
-            if (roleRes.status === 401 || roleRes.status === 403) { window.location.href = '/auth/login'; return; }
-            
-            if (roleRes.ok) {
+            if (roleRes && (roleRes.status === 401 || roleRes.status === 403)) { window.location.href = '/auth/login'; return; }
+            if (deptRes && (deptRes.status === 401 || deptRes.status === 403)) { window.location.href = '/auth/login'; return; }
+
+            if (roleRes && roleRes.ok) {
                 const roles = await roleRes.json();
                 document.getElementById('userRole').innerHTML = '<option value="">-- Select Role --</option>' + roles.map(r => `<option value="${r.id}">${escapeHTML(r.name)}</option>`).join('');
             }
-            
-            const deptRes = await fetch('/api/v1/departments/');
-            if (deptRes.status === 401 || deptRes.status === 403) { window.location.href = '/auth/login'; return; }
-            
-            if (deptRes.ok) {
+
+            if (deptRes && deptRes.ok) {
                 const depts = await deptRes.json();
                 document.getElementById('userDepartment').innerHTML = '<option value="">-- Select Department --</option>' + depts.map(d => `<option value="${d.id}">${escapeHTML(d.name)}</option>`).join('');
-            } else {
+            } else if (deptRes) {
                 showToast(await window.readServerError(deptRes), "error");
+            }
+
+            if (!roleRes || !deptRes) {
+                showToast("Failed to load roles and departments data.", "error");
             }
         } catch (err) {
             showToast("Failed to load roles and departments data.", "error");

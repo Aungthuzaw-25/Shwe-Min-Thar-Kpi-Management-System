@@ -384,11 +384,16 @@ class DashboardCacheInvalidationMiddleware(BaseHTTPMiddleware):
             and request.url.path.startswith("/api/v1/")
             and not request.url.path.startswith(self._EXCLUDED_PREFIXES)
         ):
-            from app.core.cache import invalidate_dashboard_for_path
-
-            task = asyncio.ensure_future(
-                invalidate_dashboard_for_path(request.url.path)
+            from app.core.cache import (
+                invalidate_dashboard_for_path,
+                invalidate_reference_for_path,
             )
+
+            async def _purge_for_write(path: str) -> None:
+                await invalidate_dashboard_for_path(path)
+                await invalidate_reference_for_path(path)
+
+            task = asyncio.ensure_future(_purge_for_write(request.url.path))
             task.add_done_callback(self._log_purge_failure)
         return response
 

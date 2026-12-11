@@ -238,3 +238,35 @@ async def invalidate_dashboard_for_path(path: str) -> int:
         deleted += await invalidate_prefix(f"dashboard:{group}")
         deleted += await _delete_exact_cache_key(f"{CACHE_PREFIX}:dashboard:{group}")
     return deleted
+
+
+# Reference-data lists cached outside the dashboard namespace
+# (departments, roles — see reference_groups_for_path). A write that
+# can change one of those lists purges its prefix, so the cached list
+# stays as fresh as the uncached one was for API-driven changes.
+def reference_groups_for_path(path: str) -> tuple[str, ...]:
+    """Which reference-data cache prefixes a write to ``path`` can affect.
+
+    Conservative by design, mirroring :func:`dashboard_groups_for_path`:
+    a department write changes the departments list (and its member
+    counts); a user write changes department member counts AND the
+    viewer's roles-list filtering (role assignment), so both prefixes
+    purge. Pure function — easy to unit test without Redis.
+    """
+    if path.startswith("/api/v1/departments/"):
+        return ("departments",)
+    if path.startswith("/api/v1/users/"):
+        return ("departments", "roles")
+    return ()
+
+
+async def invalidate_reference_for_path(path: str) -> int:
+    """Best-effort purge of the reference-data prefixes for one write path.
+
+    Never raises. Called by the cache-invalidation middleware alongside
+    :func:`invalidate_dashboard_for_path`.
+    """
+    deleted = 0
+    for group in reference_groups_for_path(path):
+        deleted += await invalidate_prefix(group)
+    return deleted
