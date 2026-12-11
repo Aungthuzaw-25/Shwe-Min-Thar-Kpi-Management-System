@@ -60,7 +60,7 @@
 .kp-page .acct-banner--error { align-items: center; display: flex; gap: 10px; }
 .kp-page .acct-banner--success::before,
 .kp-page .acct-banner--error::before { align-items: center; border: 1.5px solid currentColor; border-radius: 50%; content: ""; display: inline-flex; flex: 0 0 18px; height: 18px; justify-content: center; }
-.kp-page .acct-banner--success::before { border-bottom: 2px solid currentColor; border-left: 0; border-radius: 0; border-top: 0; height: 8px; transform: rotate(-45deg); width: 12px; }
+.kp-page .acct-banner--success::before { border-bottom: 2px solid currentColor; border-left: 0; border-radius: 0; border-top: 0; height: 10px; transform: rotate(45deg); width: 5px; }
 .kp-page .acct-banner--error::before { content: "!"; font-size: 12px; font-weight: 700; }
 .kp-page .kp-layout { align-items: start; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .kp-page .kp-card { background: #FFF; border: 1px solid var(--kp-border); border-radius: 16px; min-width: 0; padding: 20px; }

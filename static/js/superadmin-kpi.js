@@ -15,6 +15,28 @@ const API_BASE = "/api/v1/kpi";
             .replaceAll("'", "&#039;");
     }
 
+    // Dates shown to the user are always Asia/Yangon, never a slice of
+    // the UTC date part (an instant at 18:00Z is already the next day
+    // in Yangon). Same pattern as kpi_periods.njk formatDate /
+    // formatPeriodEnd: the period end is exclusive, so the last shown
+    // day is one millisecond earlier. Naive values are UTC instants,
+    // so a missing designator is read as Z.
+    function formatYangonDate(value) {
+        if (!value) return "";
+        const text = String(value);
+        const normalized = /(?:Z|[+-]\d{2}:\d{2})$/.test(text) ? text : `${text}Z`;
+        const date = new Date(normalized);
+        if (Number.isNaN(date.getTime())) return text;
+        return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Yangon' }).format(date);
+    }
+
+    function formatYangonPeriodEnd(value) {
+        if (!value) return "";
+        const date = new Date(/(?:Z|[+-]\d{2}:\d{2})$/.test(String(value)) ? String(value) : `${value}Z`);
+        if (Number.isNaN(date.getTime())) return String(value);
+        return formatYangonDate(new Date(date.getTime() - 1).toISOString());
+    }
+
     function showToast(message, type = 'success') {
         let container = document.getElementById('toastContainer');
         if(!container) {
@@ -519,7 +541,7 @@ const API_BASE = "/api/v1/kpi";
                     <input type="checkbox" class="f-period-checkbox mt-0.5 w-4 h-4 accent-blue-700 shrink-0" value="${escapeHTML(p.id)}" ${selected.has(String(p.id)) ? "checked" : ""}>
                     <span class="flex-1 min-w-0">
                         <span class="block text-xs sm:text-sm font-bold text-slate-800 truncate">${escapeHTML(p.label || "Period")}</span>
-                        <span class="block text-[10px] sm:text-xs text-slate-500 font-medium">${escapeHTML(p.start_date || "")} → ${escapeHTML(p.end_date || "")}</span>
+                        <span class="block text-[10px] sm:text-xs text-slate-500 font-medium">${escapeHTML(formatYangonDate(p.start_date))} → ${escapeHTML(formatYangonPeriodEnd(p.end_date))}</span>
                     </span>
                     <span class="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-widest px-2 py-1 rounded-md ${chip}">${escapeHTML(status || "—")}</span>
                 </label>`;
@@ -718,7 +740,7 @@ const API_BASE = "/api/v1/kpi";
                 let lifecycleBadge = '';
                 let lifecycleNote = '';
                 if (formula.is_closed) {
-                    const closedDate = formula.closed_at ? String(formula.closed_at).slice(0, 10) : '';
+                    const closedDate = formatYangonDate(formula.closed_at);
                     lifecycleBadge = `<span class="bg-red-50 text-red-700 ring-red-200 px-3 py-1.5 rounded-lg text-[9px] sm:text-[10px] font-black uppercase tracking-wider ring-1 inset-ring shadow-sm">Closed${closedDate ? ` · ${escapeHTML(closedDate)}` : ''}</span>`;
                     lifecycleNote = `<p class="text-[11px] sm:text-xs text-red-600 font-semibold mb-4 sm:mb-5 -mt-2">Closed — not used in template downloads or calculations. Its rules are kept and can be reused.</p>`;
                 } else if (formula.lifecycle_status === 'linked') {

@@ -91,7 +91,9 @@ describe('submenu views like Users (departments, permissions, KPIs)', () => {
     }
     expect(kpiJs).toContain("const KPI_DEFAULT_VIEW = 'formulas';");
     expect(base).toContain('href="/superadmin/kpi" data-sidebar-submenu="kpis"');
-    // The three sidebar children are the three non-default views.
+    // The four sidebar children are the four views, Formula Workflow first:
+    // the default view was reachable only by direct URL before this row.
+    expect(base).toContain('/superadmin/kpi?view=formulas');
     expect(base).toContain('/superadmin/kpi?view=records');
     expect(base).toContain('/superadmin/kpi?view=settings');
     expect(base).toContain('/superadmin/kpi?view=assignments');
