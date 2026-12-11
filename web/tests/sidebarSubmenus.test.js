@@ -255,9 +255,14 @@ describe('inline sidebar wiring (template scope)', () => {
     expect(base).toContain('/superadmin/permissions?view=roles');
     expect(base).toContain('/superadmin/permissions?view=users');
     expect(base).toContain('/superadmin/permissions?view=audit');
+    expect(base).toContain('/superadmin/kpi?view=formulas');
     expect(base).toContain('/superadmin/kpi?view=records');
     expect(base).toContain('/superadmin/kpi?view=settings');
     expect(base).toContain('/superadmin/kpi?view=assignments');
+    // Formula Workflow is the first KPIs row: the default view must be
+    // reachable from the sidebar, not only by direct URL.
+    const kpisBlock = base.split('id="sidebar-submenu-kpis"')[1].split('</div>')[0];
+    expect(kpisBlock.indexOf('?view=formulas')).toBeLessThan(kpisBlock.indexOf('?view=records'));
     expect(base).toContain('/kpi-periods?view=evaluation');
     expect(base).toContain('/kpi-periods?view=manual');
     expect(base).toContain('/system-settings?view=general');

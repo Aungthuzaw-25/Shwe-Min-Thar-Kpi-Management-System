@@ -74,6 +74,33 @@
         return String(value).slice(0, 10);
     }
 
+    // An instant (UTC timestamp) shown as a Yangon date. A plain
+    // slice(0, 10) takes the UTC date part, which is the previous day
+    // in Yangon for instants after 17:30 UTC. Naive values are UTC
+    // (backup_confirmed_at comes from utc_now_naive()), so a missing
+    // designator is read as Z — same rule as formatTime in
+    // superadmin-executive-dashboard.js. Date-only values (resigned_at)
+    // stay on fmtDate and are NOT passed here.
+    function fmtYangonDate(value) {
+        if (!value) return '';
+        const text = String(value);
+        const normalized = /(?:Z|[+-]\d{2}:\d{2})$/.test(text) ? text : text + 'Z';
+        const date = new Date(normalized);
+        if (Number.isNaN(date.getTime())) return text.slice(0, 10);
+        return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Yangon' }).format(date);
+    }
+
+    // Today's date on the panel timezone (toISOString would give the
+    // UTC date, which is still yesterday in Yangon before 6:30am) —
+    // same pattern as report.njk exportToCSV.
+    function todayYangon() {
+        const parts = {};
+        for (const part of new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Yangon', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())) {
+            parts[part.type] = part.value;
+        }
+        return parts.year + '-' + parts.month + '-' + parts.day;
+    }
+
     function resignedBadge(date) {
         return '<span class="resigned-badge">Resigned · ' + esc(fmtDate(date)) + '</span>';
     }
@@ -157,7 +184,7 @@
                     return '<div class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 mb-2 text-xs sm:text-sm">' +
                         '<span class="font-bold text-slate-900">' + esc(t.title) + '</span>' +
                         '<span class="ml-2 text-slate-500 font-medium">' + esc(t.status) +
-                        (t.completed_at ? ' · completed ' + esc(fmtDate(t.completed_at)) : '') +
+                        (t.completed_at ? ' · completed ' + esc(fmtYangonDate(t.completed_at)) : '') +
                         (t.result ? ' · ' + esc(t.result) : '') + '</span></div>';
                 }).join('');
         } catch (err) {
@@ -362,7 +389,7 @@
             box.innerHTML =
                 gate(st.year_ended, 'Year ' + year + ' has ended') +
                 gate(st.full_year_download_exists, 'Company-wide full-year report downloaded') +
-                gate(st.backup_confirmed, 'Backup confirmed' + (st.backup_confirmed_at ? ' (' + fmtDate(st.backup_confirmed_at) + ')' : ''));
+                gate(st.backup_confirmed, 'Backup confirmed' + (st.backup_confirmed_at ? ' (' + fmtYangonDate(st.backup_confirmed_at) + ')' : ''));
             const banner = document.getElementById('depLockBanner');
             if (st.unlocked) {
                 banner.className = 'rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs sm:text-sm font-bold text-emerald-800';
@@ -471,7 +498,7 @@
         document.getElementById('offboardUserName').textContent =
             ((user.first_name || '') + ' ' + (user.last_name || '')).trim();
         const dateInput = document.getElementById('offboardDate');
-        dateInput.value = new Date().toISOString().slice(0, 10);
+        dateInput.value = todayYangon();
         document.getElementById('offboardReason').value = '';
         document.getElementById('offboardStatus').value = 'RESIGNED';
         const modal = document.getElementById('offboardModal');

@@ -171,7 +171,14 @@
     const currentYear = new Date().getFullYear();
     const availableYears = new Set([currentYear]);
     periods.forEach(item => {
-      const year = Number(String(item.start_date || '').slice(0, 4));
+      if (!item.start_date) return;
+      // The year of the period's Yangon start, not its UTC date part:
+      // a January period starting 2025-12-31T17:30:00Z belongs to 2026.
+      const text = String(item.start_date);
+      const normalized = /(?:Z|[+-]\d{2}:\d{2})$/.test(text) ? text : `${text}Z`;
+      const date = new Date(normalized);
+      if (Number.isNaN(date.getTime())) return;
+      const year = Number(new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone: 'Asia/Yangon' }).format(date));
       if (Number.isInteger(year) && year >= 1900 && year <= 9999) {
         availableYears.add(year);
       }
