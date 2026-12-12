@@ -28,6 +28,7 @@ from app.models.report_download import (
     ReportGrantScope,
     ReportType,
 )
+from app.utils.spreadsheet_safety import safe_spreadsheet_value
 from app.models.yearly_retention import YearlyRetention
 from app.modules.departments.models import Department
 from app.modules.kpi.models import KPIRecord
@@ -134,9 +135,9 @@ async def download_report(
         )
         writer.writerow(
             [
-                name,
-                email,
-                dept_name,
+                safe_spreadsheet_value(name),
+                safe_spreadsheet_value(email),
+                safe_spreadsheet_value(dept_name),
                 record.period_start.date().isoformat(),
                 record.period_end.date().isoformat(),
                 f"{record.weighted_score:.2f}",
