@@ -50,7 +50,7 @@ from app.core.password_policy import get_password_policy, validate_password_stre
 from app.database.connection import get_db
 from app.modules.auth import sa_mfa
 from app.modules.auth.models import AuthSession, SAMfaRequest
-from app.modules.auth.router import limiter
+from app.modules.auth.router import cookie_secure_for_request, limiter
 from app.modules.auth.service import AuthService
 from app.modules.departments.models import UserDepartment
 from app.modules.users import password_repo
@@ -359,10 +359,12 @@ async def recover_with_totp(
     )
     await db.commit()
     response.set_cookie(
-        key="access_token", value=auth_result["access_token"], httponly=True, samesite="lax"
+        key="access_token", value=auth_result["access_token"], httponly=True,
+        secure=cookie_secure_for_request(request), samesite="lax"
     )
     response.set_cookie(
-        key="refresh_token", value=auth_result["refresh_token"], httponly=True, samesite="lax"
+        key="refresh_token", value=auth_result["refresh_token"], httponly=True,
+        secure=cookie_secure_for_request(request), samesite="lax"
     )
     await sa_mfa.send_notice_best_effort(
         user.email,

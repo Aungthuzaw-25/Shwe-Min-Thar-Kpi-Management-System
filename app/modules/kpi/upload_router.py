@@ -73,6 +73,7 @@ from app.modules.kpi.upload_contract import (
 )
 from app.modules.users.models import User
 from app.services.storage_service import storage_service
+from app.utils.spreadsheet_safety import safe_spreadsheet_value
 
 logger = logging.getLogger(__name__)
 limiter = Limiter(key_func=get_remote_address)
@@ -768,7 +769,7 @@ async def export_kpi_template(
                 continue
             metadata = _user_metadata(user, department_ids)
             worksheet.append(
-                [metadata.get(header, None) if header in EMPLOYEE_HEADERS else None
+                [safe_spreadsheet_value(metadata.get(header, None)) if header in EMPLOYEE_HEADERS else None
                  for header in contract.headers]
             )
         style_template_workbook(workbook, worksheet, contract)

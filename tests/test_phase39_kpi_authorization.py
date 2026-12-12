@@ -38,6 +38,10 @@ class _Session:
         self.values = values
         self.commits = 0
         self.refreshes = 0
+        self.added = []
+
+    def add(self, obj):
+        self.added.append(obj)
 
     async def execute(self, _statement):
         return _Result(self.values)
@@ -308,6 +312,14 @@ async def test_toggle_and_state_transition_allow_delegated_and_super_admin_acces
     )
     assert transitioned.status == FormulaStatus.REVIEW
     assert session.commits == 1
+    # M4(1): the transition writes its audit row in the same commit.
+    assert len(session.added) == 1
+    audit = session.added[0]
+    assert audit.action == "FORMULA_STATUS_CHANGED"
+    assert audit.table_name == "kpi_formulas"
+    assert audit.record_id == str(formula_id)
+    assert audit.old_value == {"status": "DRAFT"}
+    assert audit.new_value == {"status": "REVIEW"}
 
 
 @pytest.mark.asyncio

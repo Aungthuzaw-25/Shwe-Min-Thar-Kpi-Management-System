@@ -9,6 +9,17 @@ HOST="${HOST:-0.0.0.0}"
 WORKERS="${GUNICORN_WORKERS:-2}"
 TIMEOUT="${GUNICORN_TIMEOUT:-120}"
 LOG_LEVEL="${LOG_LEVEL:-info}"
+# Trusted proxy IPs for X-Forwarded-For (uvicorn trusts ONLY these
+# peers' XFF headers for the client IP used by rate limits and audit
+# logs). Default 127.0.0.1: the local/VPS nginx on the same host.
+# NEVER "*" — any client could then forge the first XFF entry and
+# defeat per-IP rate limits (and falsify audit IPs). Comma-separated
+# list when several proxies sit in front.
+# Railway: the platform terminates TLS at its edge routers and
+# forwards XFF — set FORWARDED_ALLOW_IPS to the Railway router IP(s)
+# for the deployment (see Railway docs); until then uvicorn ignores
+# XFF and rate limits/audit see the router as the peer (safe side).
+FORWARDED_ALLOW_IPS="${FORWARDED_ALLOW_IPS:-127.0.0.1}"
 
 echo "=================================================="
 echo "🚀 Initializing Application Deployment on Railway"
@@ -115,5 +126,5 @@ exec gunicorn app.main:app \
     --log-level "$LOG_LEVEL" \
     --access-logfile - \
     --error-logfile - \
-    --forwarded-allow-ips "*" \
-    --proxy-allow-from "*"
+    --forwarded-allow-ips "$FORWARDED_ALLOW_IPS" \
+    --proxy-allow-from "$FORWARDED_ALLOW_IPS"

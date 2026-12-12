@@ -405,8 +405,18 @@ async def _transition_formula_state(
         if formula.status not in current_status:
             valid_states = ", ".join([s.name for s in current_status])
             raise HTTPException(status_code=400, detail=f"Formula must be in [{valid_states}] to perform this action. Current status is {formula.status.name}.")
-            
+
+        old_status = formula.status
         formula.status = new_status
+        # Audit trail for every workflow transition (submit / approve /
+        # reject / activate / archive): who moved it, from what to what.
+        # The same commit carries the status change and its audit row.
+        db.add(AuditLog(
+            user_id=current_user.id, action="FORMULA_STATUS_CHANGED",
+            table_name="kpi_formulas", record_id=str(formula_id),
+            old_value={"status": old_status.name},
+            new_value={"status": new_status.name},
+        ))
         await db.commit()
         await db.refresh(formula)
         return await _formula_response(db, formula)
