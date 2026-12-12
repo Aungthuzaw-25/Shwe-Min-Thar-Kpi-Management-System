@@ -61,6 +61,7 @@ from app.modules.kpi.period_ranges import (
     calendar_period_range,
     normalize_calendar_range,
 )
+from app.modules.kpi.template_style import style_template_workbook
 from app.modules.system.kpi_settings import get_kpi_allow_custom_period_upload
 from app.modules.kpi.upload_contract import (
     EMPLOYEE_HEADERS,
@@ -770,12 +771,7 @@ async def export_kpi_template(
                 [metadata.get(header, None) if header in EMPLOYEE_HEADERS else None
                  for header in contract.headers]
             )
-        worksheet.freeze_panes = "A2"
-        worksheet.auto_filter.ref = worksheet.dimensions
-        for column_index, header in enumerate(contract.headers, start=1):
-            worksheet.column_dimensions[get_column_letter(column_index)].width = min(
-                max(len(header) + 4, 18), 42
-            )
+        style_template_workbook(workbook, worksheet, contract)
         output = io.BytesIO()
         workbook.save(output)
         workbook.close()

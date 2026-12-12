@@ -285,7 +285,9 @@ def test_official_template_round_trip_calculates_period_records(tmp_path):
                 assert any(item["id"] == str(period.id) for item in periods.json())
                 content = await _template(client, period.id)
                 workbook = load_workbook(io.BytesIO(content), data_only=False)
-                assert workbook.sheetnames == ["KPI_Data"]
+                # Professional format (2026-11-21): the KPI_Data sheet
+                # keeps its name/headers, plus a "How to fill" sheet.
+                assert workbook.sheetnames == ["KPI_Data", "How to fill"]
                 worksheet = workbook["KPI_Data"]
                 headers = [cell.value for cell in worksheet[1]]
                 assert headers == [
@@ -345,6 +347,86 @@ def test_official_template_round_trip_calculates_period_records(tmp_path):
                 assert sorted(record.percentage for record in records) == [60.0, 100.0]
                 history = (await db.execute(select(KPIHistory))).scalars().all()
                 assert len(history) == 2
+        finally:
+            for p in patches:
+                p.stop()
+            limiter.enabled = True
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_restyled_template_uploads_without_header_changes(tmp_path):
+    """Professional format must not break the parse contract: the
+    restyled file (dark header, "How to fill" sheet) uploads as-is
+    once its metric cells are filled — no header edits needed."""
+    async def scenario():
+        engine, factory, admin, employees, period, formula = await _setup(tmp_path)
+        from unittest.mock import patch
+
+        from app.modules.kpi import upload_jobs as upload_jobs_module
+        from app.modules.kpi import upload_router as upload_router_module
+        from app.modules.kpi.upload_jobs import run_kpi_upload_pickup
+
+        storage = _FakeStorage()
+        patches = [
+            patch.object(upload_jobs_module, "AsyncSessionLocal", factory),
+            patch.object(upload_jobs_module, "storage_service", storage),
+            patch.object(upload_router_module, "storage_service", storage),
+        ]
+        for p in patches:
+            p.start()
+        try:
+            async with await _client(factory, admin) as client:
+                content = await _template(client, period.id)
+                workbook = load_workbook(io.BytesIO(content), data_only=False)
+                assert workbook.sheetnames == ["KPI_Data", "How to fill"]
+                worksheet = workbook["KPI_Data"]
+                assert worksheet.title == "KPI_Data"
+                assert [cell.value for cell in worksheet[1]] == [
+                    "Email",
+                    "Employee Name",
+                    "Department",
+                    "Position",
+                    "Level",
+                    "Late Arrival",
+                ]
+                # The professional format rides along, unedited.
+                assert worksheet["A1"].font.bold is True
+                assert worksheet["A1"].fill.fgColor.rgb.endswith("1F3864")
+                assert worksheet.freeze_panes == "A2"
+                assert worksheet.page_setup.orientation == "landscape"
+                how_to = workbook["How to fill"]
+                assert how_to["A1"].value == "How to fill this template"
+                how_to_text = " ".join(
+                    str(cell.value or "")
+                    for row in how_to.iter_rows()
+                    for cell in row
+                )
+                assert "Do not change the headers" in how_to_text
+                assert "Download alone does nothing" in how_to_text
+                # Fill only the metric cells, headers untouched.
+                for row_index, metric in enumerate((1.25, "2"), start=2):
+                    worksheet.cell(row_index, 6, metric)
+                output = io.BytesIO()
+                workbook.save(output)
+                workbook.close()
+
+                response = await _upload(client, output.getvalue(), period.id)
+                assert response.status_code == 202, response.text
+                assert response.json()["rows_total"] == 2
+                processed = await run_kpi_upload_pickup()
+                assert str(processed) == response.json()["job_id"]
+
+            async with factory() as db:
+                records = (
+                    await db.execute(select(KPIRecord).order_by(KPIRecord.user_id))
+                ).scalars().all()
+                assert len(records) == 2
+                assert sorted(record.percentage for record in records) == [
+                    60.0,
+                    100.0,
+                ]
         finally:
             for p in patches:
                 p.stop()
