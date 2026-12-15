@@ -426,6 +426,19 @@
                 if (typeof detail === "string" && detail && !technicalPattern.test(detail)) {
                     return `Error: ${detail}`;
                 }
+                if (Array.isArray(detail)) {
+                    // FastAPI validation 422: detail is a list of
+                    // {loc, msg} items. Show the messages (field-named)
+                    // instead of a generic status — same safety filter
+                    // as every other branch, never "[object Object]".
+                    const messages = detail.map(item => {
+                        if (!item || typeof item.msg !== "string" || !item.msg) return "";
+                        const field = Array.isArray(item.loc)
+                            ? item.loc.filter(part => part !== "body").pop() : "";
+                        return field ? `${field}: ${item.msg}` : item.msg;
+                    }).filter(m => m && !technicalPattern.test(m));
+                    if (messages.length) return `Error: ${messages.join("; ")}`;
+                }
                 if (detail && typeof detail.message === "string" && detail.message && !technicalPattern.test(detail.message)) {
                     return `Error: ${detail.message}`;
                 }

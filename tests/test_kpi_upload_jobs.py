@@ -45,6 +45,7 @@ from app.core.timezone import utc_now_naive
 from app.database.connection import Base, get_db
 from app.models.idempotency import IdempotencyKey
 from app.models.system import SystemSetting
+from app.models.user_employment_history import UserEmploymentHistory
 from app.modules.departments.models import Department, UserDepartment
 from app.modules.kpi import upload_jobs as upload_jobs_module
 from app.modules.kpi import upload_router as upload_router_module
@@ -105,6 +106,9 @@ TABLES = [
     # KPI Settings Phase 1: the upload gate (background pickup) reads
     # the kpi.allow_custom_period_upload toggle from system_settings.
     SystemSetting.__table__,
+    # KPI timing rule: fallback resolution reads employment
+    # history as of the period start.
+    UserEmploymentHistory.__table__,
 ]
 
 

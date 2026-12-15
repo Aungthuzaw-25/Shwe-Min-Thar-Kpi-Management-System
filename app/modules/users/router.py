@@ -40,12 +40,23 @@ from app.modules.tasks.models.task import Task
 from app.modules.tasks.models.task_history import TaskHistory
 from app.modules.users import password_repo, permission_repo
 from app.modules.users import repo as user_repo
+from app.modules.users.employment_history import (
+    demote_previous_department_head as _demote_previous_department_head,
+)
+from app.modules.users.employment_history import (
+    department_name as _department_name,
+)
+from app.modules.users.employment_history import (
+    position_name as _position_name,
+)
+from app.modules.users.employment_history import record_employment_change
 from app.modules.users.presence import presence_for_users
 
 # 🌟 BUG FIX: Role Model ကို models.py မှ တိုက်ရိုက်ယူပါမည် (roles.py အဟောင်းကို မသုံးပါ)
 from app.models.audit_log import AuditLog
+from app.models.user_employment_history import UserEmploymentHistory
 from app.modules.system import retention_service as retention
-from app.modules.users.models import Role, User, UserStatus
+from app.modules.users.models import Position, Role, User, UserStatus
 from app.modules.users.password_schemas import PasswordResetAdmin
 from app.modules.users.schemas import (
     RoleResponse,
@@ -239,11 +250,21 @@ async def _ensure_user_email_available(db: AsyncSession, email: str) -> None:
     raise HTTPException(status_code=400, detail="Email address is already registered and currently active.")
 
 
+
+
 async def _assign_new_user_department(
-    db: AsyncSession, user: User, department_id, user_level: str
-) -> None:
+    db: AsyncSession,
+    user: User,
+    department_id,
+    user_level: str,
+    current_user: User,
+) -> list[UUID]:
+    """Assign a newly created user to a department. At L0 the user
+    becomes head and the previous head is demoted to L1 (same
+    semantics as the PUT employment-change path). Returns extra user
+    ids whose permissions version must bump after commit."""
     if not department_id:
-        return
+        return []
     result = await db.execute(
         select(Department).where(
             Department.id == department_id,
@@ -261,8 +282,13 @@ async def _assign_new_user_department(
         )
     )
     if user_level == "L0":
+        extra_bump_ids = await _demote_previous_department_head(
+            db, department, user, current_user, None
+        )
         department.head_id = user.id
         db.add(department)
+        return extra_bump_ids
+    return []
 
 
 @router.post('/', dependencies=[Depends(idempotency_guard)], response_model=UserResponse, responses={400: {"description": "Bad Request"}, 403: {"description": "Forbidden"}, 404: {"description": "Not Found"}, 422: {"description": "Unprocessable Entity"}, 500: {"description": "Internal Server Error"}})
@@ -301,7 +327,9 @@ async def create_new_user(payload: UserCreate, db: AsyncSession = Depends(get_db
             db, new_user.id, new_user.hashed_password, commit=False
         )
         
-        await _assign_new_user_department(db, new_user, dept_id, user_level)
+        extra_bump_ids = await _assign_new_user_department(
+            db, new_user, dept_id, user_level, current_user
+        )
         record_activity(
             db,
             actor_id=current_user.id,
@@ -319,6 +347,8 @@ async def create_new_user(payload: UserCreate, db: AsyncSession = Depends(get_db
                 f"{target_role.name} account {new_user.email}.",
             )
         await db.commit()
+        for extra_user_id in extra_bump_ids:
+            await bump_user_permissions_version(extra_user_id)
     except HTTPException:
         await db.rollback()
         raise
@@ -437,7 +467,9 @@ async def bulk_import_users(
                 "is_active": True,
             }, commit=False)
             await password_repo.add_password_history(db, new_user.id, new_user.hashed_password, commit=False)
-            await _assign_new_user_department(db, new_user, dept.id if dept else None, user_level)
+            extra_bump_ids = await _assign_new_user_department(
+                db, new_user, dept.id if dept else None, user_level, current_user
+            )
             record_activity(
                 db,
                 actor_id=current_user.id,
@@ -455,6 +487,8 @@ async def bulk_import_users(
                     f"Admin account {email} via bulk import.",
                 )
             await db.commit()
+            for extra_user_id in extra_bump_ids:
+                await bump_user_permissions_version(extra_user_id)
             created += 1
             results.append({"row": index, "email": email, "status": "created",
                             "password_generated": password_generated})
@@ -906,6 +940,78 @@ async def get_user_profile(user_id: UUID, db: AsyncSession = Depends(get_db), cu
     return serialize_user_obj(user, presence_map.get(user.id))
 
 
+@router.get('/{user_id}/employment-history', responses={403: {"description": "Forbidden"}, 404: {"description": "Not Found"}})
+async def get_user_employment_history(user_id: UUID, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Promotion / transfer / level-change history for the profile,
+    newest first. Same read scope as the user profile itself."""
+    enforce_permission(current_user, PERM_USERS_VIEW)
+    await enforce_user_scope(db, current_user, user_id)
+    user = await user_repo.get_user_by_id(db, user_id)
+    if not user: raise HTTPException(status_code=404, detail=ERR_USER_NOT_FOUND)
+
+    rows = (
+        await db.execute(
+            select(UserEmploymentHistory)
+            .where(UserEmploymentHistory.user_id == user_id)
+            .order_by(
+                UserEmploymentHistory.created_at.desc(),
+                UserEmploymentHistory.id.desc(),
+            )
+        )
+    ).scalars().all()
+    changer_ids = {row.changed_by_id for row in rows if row.changed_by_id}
+    changer_names: dict[UUID, str] = {}
+    if changer_ids:
+        changers = (
+            await db.execute(
+                select(User.id, User.first_name, User.last_name).where(
+                    User.id.in_(changer_ids)
+                )
+            )
+        ).all()
+        changer_names = {
+            row[0]: f"{row[1]} {row[2]}".strip() for row in changers
+        }
+    return {
+        "user_id": str(user_id),
+        "history": [
+            {
+                "id": str(row.id),
+                "old_department_id": (
+                    str(row.old_department_id) if row.old_department_id else None
+                ),
+                "old_department_name": row.old_department_name,
+                "new_department_id": (
+                    str(row.new_department_id) if row.new_department_id else None
+                ),
+                "new_department_name": row.new_department_name,
+                "old_position_id": (
+                    str(row.old_position_id) if row.old_position_id else None
+                ),
+                "old_position_name": row.old_position_name,
+                "new_position_id": (
+                    str(row.new_position_id) if row.new_position_id else None
+                ),
+                "new_position_name": row.new_position_name,
+                "old_user_level": row.old_user_level,
+                "new_user_level": row.new_user_level,
+                "reason": row.reason,
+                "effective_from": (
+                    row.effective_from.isoformat() if row.effective_from else None
+                ),
+                "changed_by_id": (
+                    str(row.changed_by_id) if row.changed_by_id else None
+                ),
+                "changed_by_name": changer_names.get(row.changed_by_id),
+                "created_at": (
+                    row.created_at.isoformat() if row.created_at else None
+                ),
+            }
+            for row in rows
+        ],
+    }
+
+
 async def _validate_user_update_target(
     db: AsyncSession, user: User | None, payload: UserUpdate, current_user: User
 ) -> User:
@@ -921,6 +1027,7 @@ async def _validate_user_update_target(
     await _validate_user_update_role(db, payload)
     await _validate_user_update_email(db, payload, user)
     await _validate_user_update_department(db, payload, current_user)
+    await _validate_user_update_position(db, payload, user)
     # Min-2 SA rule: demoting an active Super Admin must never drop
     # active Super Admins below 2 (a peer SA must exist for MFA
     # reset/disable confirmations).
@@ -980,6 +1087,113 @@ async def _validate_user_update_department(
     if target.scalar_one_or_none() is None:
         raise HTTPException(status_code=404, detail="Department not found.")
     await enforce_department_scope(db, current_user, payload.department_id)
+
+
+async def _validate_user_update_position(
+    db: AsyncSession, payload: UserUpdate, user: User
+) -> None:
+    """A position belongs to exactly one department; assigning one
+    from another department (or a bogus/deleted id) used to be
+    silently accepted (or a 500 FK error). Explicit
+    ``position_id: null`` clears the position and is allowed — the
+    clear is recorded in employment history."""
+    fields_set = getattr(payload, "model_fields_set", set())
+    if "position_id" not in fields_set:
+        return
+    position_id = getattr(payload, "position_id", None)
+    if position_id is None:
+        return
+    position = await db.get(Position, position_id)
+    if position is None or getattr(position, "is_deleted", False):
+        raise HTTPException(
+            status_code=422,
+            detail="The selected position does not exist or was deleted.",
+        )
+    target_department_id = payload.department_id
+    if target_department_id is None:
+        membership = (
+            await db.execute(
+                select(UserDepartment).where(
+                    UserDepartment.user_id == user.id,
+                    UserDepartment.is_deleted.is_(False),
+                )
+            )
+        ).scalars().first()
+        target_department_id = membership.department_id if membership else None
+    if target_department_id is None:
+        position_department = await db.get(Department, position.department_id)
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Position '{position.name}' belongs to department "
+                f"'{position_department.name if position_department else 'unknown'}' "
+                "— select that department for the user before assigning "
+                "the position."
+            ),
+        )
+    if str(position.department_id) != str(target_department_id):
+        position_department = await db.get(Department, position.department_id)
+        target_department = await db.get(Department, target_department_id)
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Position '{position.name}' belongs to department "
+                f"'{position_department.name if position_department else 'unknown'}', "
+                f"not '{target_department.name if target_department else 'the selected department'}'. "
+                "Choose a position from the target department."
+            ),
+        )
+
+
+
+
+
+
+async def _maintain_department_head(
+    db: AsyncSession,
+    user: User,
+    new_department_id,
+    new_level: str | None,
+    current_user: User,
+    reason: str | None,
+    effective_from=None,
+) -> list[UUID]:
+    """Keep departments.head_id consistent with L0 membership, with
+    the old level API's semantics (departments/router.py
+    change_user_level / assign_user_to_department):
+
+    - New level L0 in a department: this user becomes head; the
+      previous head's membership is demoted to L1 (no ghost heads).
+    - Leaving L0 while head: head_id is cleared. (Transfer out is
+      already cleared by _update_existing_user_membership.)
+
+    The old API recorded nothing for the demoted previous head; here
+    their demotion gets the same history row + audit JSON + override
+    purge as any level change, so their profile history explains it.
+    Returns extra user ids whose permissions version must bump after
+    commit (the demoted head). Caller gates on employment_changed.
+    """
+    if new_department_id is None:
+        return []
+    department = await db.get(Department, new_department_id)
+    if department is None:
+        return []
+
+    if new_level != "L0":
+        if str(department.head_id) == str(user.id):
+            department.head_id = None
+            db.add(department)
+        return []
+
+    if str(department.head_id) == str(user.id):
+        return []
+
+    extra_bump_ids = await _demote_previous_department_head(
+        db, department, user, current_user, reason, effective_from
+    )
+    department.head_id = user.id
+    db.add(department)
+    return extra_bump_ids
 
 
 async def _update_user_department_membership(
@@ -1050,8 +1264,60 @@ async def update_existing_user(user_id: UUID, payload: UserUpdate, db: AsyncSess
             and normalize_user_level(existing_ud.user_level) != requested_level
         )
 
+        # Employment change capture (department / position / level),
+        # old -> new BEFORE mutating, for the history row + audit JSON.
+        fields_set = getattr(payload, "model_fields_set", set())
+        old_department_id = existing_ud.department_id if existing_ud else None
+        new_department_id = payload.department_id or old_department_id
+        old_position_id = getattr(user, "position_id", None)
+        new_position_id = (
+            getattr(payload, "position_id", None)
+            if "position_id" in fields_set
+            else old_position_id
+        )
+        old_level = (
+            normalize_user_level(existing_ud.user_level) if existing_ud else None
+        )
+        new_level = requested_level or old_level
+        department_changed = str(old_department_id or "") != str(
+            new_department_id or ""
+        )
+        position_changed = str(old_position_id or "") != str(
+            new_position_id or ""
+        )
+        employment_changed = (
+            department_changed or position_changed or old_level != new_level
+        )
+
+        # A department change that leaves the current position behind
+        # in the old department creates exactly the cross-department
+        # state position validation exists to prevent — the caller
+        # must set a position in the new department or clear it
+        # explicitly.
+        if (
+            department_changed
+            and "position_id" not in fields_set
+            and old_position_id is not None
+        ):
+            current_position = await db.get(Position, old_position_id)
+            if (
+                current_position is not None
+                and not getattr(current_position, "is_deleted", False)
+                and str(current_position.department_id)
+                != str(new_department_id)
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"Changing department would leave position "
+                        f"'{current_position.name}' behind in its old "
+                        "department — set a position in the new "
+                        "department, or clear the position explicitly."
+                    ),
+                )
+
         update_data = payload.model_dump(
-            exclude={"department_id", "user_level"},
+            exclude={"department_id", "user_level", "reason", "effective_from"},
             exclude_unset=True,
         )
         for key, value in update_data.items():
@@ -1059,14 +1325,56 @@ async def update_existing_user(user_id: UUID, payload: UserUpdate, db: AsyncSess
         db.add(user)
 
         # Overrides are explicit grants/denials for the previous baseline.
-        # Flush them in the same transaction as the role/level change so the
-        # next request can only resolve against the new baseline.
-        if role_changed or level_changed:
+        # Flush them in the same transaction as the role/level/department
+        # change so the next request can only resolve against the new
+        # baseline.
+        if role_changed or level_changed or department_changed:
             await permission_repo.purge_user_overrides(db, user_id)
 
         await _update_user_department_membership(
             db, user_id, payload, requested_level, existing_ud
         )
+        extra_bump_ids: list[UUID] = []
+        if employment_changed:
+            # History row + audit old/new JSON in the SAME transaction
+            # as the change itself, so they can never disagree with
+            # the live rows. No row when nothing actually changed.
+            old_department_name = await _department_name(db, old_department_id)
+            new_department_name = await _department_name(db, new_department_id)
+            old_position_name = await _position_name(db, old_position_id)
+            new_position_name = await _position_name(db, new_position_id)
+            reason = getattr(payload, "reason", None)
+            effective_from = getattr(payload, "effective_from", None)
+            await record_employment_change(
+                db,
+                user,
+                (
+                    old_department_id,
+                    old_department_name,
+                    old_position_id,
+                    old_position_name,
+                    old_level,
+                ),
+                (
+                    new_department_id,
+                    new_department_name,
+                    new_position_id,
+                    new_position_name,
+                    new_level,
+                ),
+                current_user,
+                reason=reason,
+                effective_from=effective_from,
+            )
+            extra_bump_ids = await _maintain_department_head(
+                db,
+                user,
+                new_department_id,
+                new_level,
+                current_user,
+                reason,
+                effective_from,
+            )
         record_activity(
             db,
             actor_id=current_user.id,
@@ -1077,6 +1385,8 @@ async def update_existing_user(user_id: UUID, payload: UserUpdate, db: AsyncSess
         )
         await db.commit()
         await bump_user_permissions_version(user_id)
+        for extra_user_id in extra_bump_ids:
+            await bump_user_permissions_version(extra_user_id)
         updated_user = await user_repo.get_user_by_id(db, user.id)
     except HTTPException:
         await db.rollback()

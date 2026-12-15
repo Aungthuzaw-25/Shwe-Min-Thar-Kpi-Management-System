@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database.connection import Base
+from app.models.user_employment_history import UserEmploymentHistory
 from app.modules.departments.models import Department, UserDepartment
 from app.modules.kpi.engine import (
     KPICalculationContext,
@@ -49,6 +50,9 @@ async def _with_isolated_database(database_path, test_case, *args):
         KPIScoringRuleItem.__table__,
         Task.__table__,
         TaskReview.__table__,
+        # KPI timing rule: fallback resolution reads employment
+        # history as of the period start.
+        UserEmploymentHistory.__table__,
     ]
     try:
         async with engine.begin() as connection:

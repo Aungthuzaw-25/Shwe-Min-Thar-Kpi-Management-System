@@ -354,6 +354,8 @@ async def test_fallback_formula_resolution_filters_by_membership_level(
     department_id = "department-1"
     position_id = "position-1"
     user = SimpleNamespace(
+        id="user-1",
+        created_at=datetime(2026, 1, 1),
         position_id=position_id,
         position=SimpleNamespace(
             name="Position",
@@ -372,19 +374,26 @@ async def test_fallback_formula_resolution_filters_by_membership_level(
     )
 
     class Session:
+        def __init__(self):
+            self.statements = []
+
         async def execute(self, statement):
-            self.statement = statement
+            self.statements.append(statement)
             return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
 
     session = Session()
     assert await _find_fallback_formula(session, user, "2026-11") is None
-    compiled = session.statement.compile(dialect=postgresql.dialect())
+    # First statement reads employment history (empty -> live
+    # employment); the formula query carries the membership level.
+    compiled = session.statements[-1].compile(dialect=postgresql.dialect())
     assert expected_level in compiled.params.values()
 
 
 @pytest.mark.asyncio
 async def test_fallback_formula_resolution_requires_an_active_user_level():
     user = SimpleNamespace(
+        id="user-1",
+        created_at=datetime(2026, 1, 1),
         position_id="position-1",
         position=SimpleNamespace(
             name="Position",
@@ -397,8 +406,16 @@ async def test_fallback_formula_resolution_requires_an_active_user_level():
     )
 
     class Session:
+        def __init__(self):
+            self.calls = 0
+
         async def execute(self, _statement):
-            raise AssertionError("Formula query must not run without a user level.")
+            self.calls += 1
+            if self.calls > 1:
+                raise AssertionError("Formula query must not run without a user level.")
+            # Employment-history read: no rows -> live employment,
+            # which has no level here.
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []))
 
     assert await _find_fallback_formula(Session(), user, "2026-11") is None
 

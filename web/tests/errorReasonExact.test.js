@@ -64,9 +64,23 @@ describe("readServerError (shared exact-reason helper)", () => {
     await expect(helpers.readServerError(fakeResponse(500, ""))).resolves.toBe("Server error (500)");
   });
 
-  it("shows the status when the detail is a list (never '[object Object]')", async () => {
+  it("shows FastAPI validation 422 messages readably (never '[object Object]', never generic)", async () => {
+    // detail is a list of {loc, msg}: field-named messages, body prefix
+    // dropped. This is the shape a schema-level 422 returns (e.g. the
+    // employment-change reason over its 500-char cap).
     await expect(
       helpers.readServerError(fakeResponse(422, JSON.stringify({ detail: [{ loc: ["name"], msg: "required" }] }))),
+    ).resolves.toBe("Error: name: required");
+    await expect(
+      helpers.readServerError(fakeResponse(422, JSON.stringify({
+        detail: [{ loc: ["body", "reason"], msg: "String should have at most 500 characters" }],
+      }))),
+    ).resolves.toBe("Error: reason: String should have at most 500 characters");
+    // A technical-looking validation message still falls back to status.
+    await expect(
+      helpers.readServerError(fakeResponse(422, JSON.stringify({
+        detail: [{ loc: ["body", "x"], msg: "select * from users failed: syntax error" }],
+      }))),
     ).resolves.toBe("Server error (422)");
   });
 
@@ -137,11 +151,13 @@ describe("exact-reason wiring (static pins)", () => {
     expect(upload).toContain("Server error (${response.status})");
   });
 
-  it("the users delete/restore/permanent lines use the toast branch's local helper (toast-fix branch owns them)", () => {
+  it("the users delete/restore/permanent lines use the shared helper (local shadow removed)", () => {
     const users = readRepo("templates/dashboard/users.njk");
-    // The toast branch has landed: the three delete lines no longer use
-    // the old res.json() pattern — they read through the local helper.
-    const owned = users.match(/else \{ showToast\(await readServerError\(res\), "error"\); \}/g) || [];
+    // The page-local readServerError copy shadowed the shared standard
+    // with weaker behavior; it is gone and all three lines read through
+    // window.readServerError like every other page.
+    expect(users).not.toContain("async function readServerError(res)");
+    const owned = users.match(/else \{ showToast\(await window\.readServerError\(res\), "error"\); \}/g) || [];
     expect(owned.length).toBe(3);
   });
 });

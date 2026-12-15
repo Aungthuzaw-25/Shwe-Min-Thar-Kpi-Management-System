@@ -258,10 +258,39 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-1 gap-4 sm:gap-6 mb-4 sm:mb-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 mb-4 sm:mb-6">
+                    <div>
+                        <label for="userLevel" class="block text-[11px] sm:text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Level</label>
+                        <select id="userLevel" class="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50 hover:bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-900 text-xs sm:text-sm font-semibold cursor-pointer transition-all shadow-inner appearance-none">
+                            <option value="L0">L0 (Head)</option>
+                            <option value="L1">L1 (Sup)</option>
+                            <option value="L2" selected>L2 (Staff)</option>
+                        </select>
+                    </div>
                     <div>
                         <label for="userRegionTown" class="block text-[11px] sm:text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Region / Town</label>
                         <input type="text" id="userRegionTown" class="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-slate-50 hover:bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-900 text-xs sm:text-sm font-semibold transition-all shadow-inner" placeholder="e.g. YGN Office">
+                    </div>
+                </div>
+
+                <!-- Shown in edit mode when department / position / level
+                     differs from the saved values: the change is recorded
+                     in employment history, and the current period's KPI
+                     formula follows the new assignment. -->
+                <div id="employmentChangeSection" class="hidden bg-amber-50 p-4 sm:p-5 rounded-2xl border border-amber-200 mb-4 sm:mb-6">
+                    <p class="text-[11px] sm:text-xs font-bold text-amber-900 flex items-start gap-2">
+                        <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                        <span>Department, position, or level is changing. The current period keeps the old KPI formula — the new formula applies from the next period, or this period if the effective date is the period start or earlier. Past records stay unchanged.</span>
+                    </p>
+                    <div class="mt-3 sm:mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                            <label for="employmentEffectiveFrom" class="block text-[11px] sm:text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Effective from</label>
+                            <input type="date" id="employmentEffectiveFrom" class="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-white border border-amber-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-500 text-xs sm:text-sm font-semibold transition-all shadow-inner">
+                        </div>
+                        <div>
+                            <label for="employmentReason" class="block text-[11px] sm:text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Reason for change (optional)</label>
+                            <input type="text" id="employmentReason" maxlength="500" class="w-full px-3 sm:px-4 py-2.5 sm:py-3 bg-white border border-amber-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-100 focus:border-amber-500 text-xs sm:text-sm font-semibold transition-all shadow-inner" placeholder="e.g. Promotion, department transfer">
+                        </div>
                     </div>
                 </div>
 
@@ -390,6 +419,46 @@
     }
     const pendingUserMutations = new Set();
 
+    // Employment change (department / position / level) tracking for the
+    // Edit User modal: the saved values are captured when the modal
+    // opens, so the mid-period warning + reason field appear exactly
+    // when one of the three differs, and saveUser can catch the
+    // silent position-clear (department changed, position left blank).
+    let originalEmployment = null;
+
+    // Today in Yangon as YYYY-MM-DD (the effective-from default; the
+    // KPI timing rule compares it against Yangon period-start dates).
+    function yangonToday() {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Yangon',
+            year: 'numeric', month: '2-digit', day: '2-digit',
+        }).format(new Date());
+    }
+
+    function currentEmployment() {
+        return {
+            departmentId: document.getElementById('userDepartment').value || '',
+            positionId: document.getElementById('userPosition').value || '',
+            level: document.getElementById('userLevel').value || '',
+        };
+    }
+
+    function employmentChanged() {
+        if (!originalEmployment) return false;
+        const current = currentEmployment();
+        if (current.departmentId !== originalEmployment.departmentId) return true;
+        if (current.positionId !== originalEmployment.positionId) return true;
+        // Level only counts against a saved level: a user with no
+        // department has none, and picking a department already
+        // registers as the change above.
+        return !!originalEmployment.level && current.level !== originalEmployment.level;
+    }
+
+    function updateEmploymentChangeUI() {
+        const section = document.getElementById('employmentChangeSection');
+        if (section) section.classList.toggle('hidden', !employmentChanged());
+    }
+
     // 🌟 SECURITY FIX: Global HTML Escape Function to prevent XSS
     function escapeHTML(str) {
         if (str === null || str === undefined) return "";
@@ -492,6 +561,9 @@
                 currentPage = 1;
                 renderUsersTable();
             });
+
+            document.getElementById('userPosition').addEventListener('change', updateEmploymentChangeUI);
+            document.getElementById('userLevel').addEventListener('change', updateEmploymentChangeUI);
         })().catch(() => {
             showToast("Failed to initialize user management. Please refresh the page and try again.", "error");
         });
@@ -542,9 +614,9 @@
     async function onDepartmentChange(selectedPositionId = null) {
         const deptId = document.getElementById('userDepartment').value;
         const posSelect = document.getElementById('userPosition');
-        
+
         posSelect.innerHTML = '<option value="">-- Select Position --</option>';
-        if (!deptId) return;
+        if (!deptId) { updateEmploymentChangeUI(); return; }
 
         try {
             const res = await fetch(`/api/v1/positions/department/${deptId}`);
@@ -568,6 +640,7 @@
         } catch (err) {
             showToast("Failed to load positions for this department.", "error");
         }
+        updateEmploymentChangeUI();
     }
 
     async function loadUsers() {
@@ -908,8 +981,13 @@
         document.getElementById('userId').value = '';
         document.getElementById('modalTitle').innerText = 'Add New User';
         document.getElementById('passwordContainer').classList.remove('hidden');
-        document.getElementById('userPassword').value = ''; 
+        document.getElementById('userPassword').value = '';
         document.getElementById('userPosition').innerHTML = '<option value="">-- Select Department First --</option>';
+        document.getElementById('userLevel').value = 'L2';
+        document.getElementById('employmentReason').value = '';
+        document.getElementById('employmentEffectiveFrom').value = yangonToday();
+        originalEmployment = null;
+        updateEmploymentChangeUI();
         toggleModal('userModal', 'userModalContent', true);
     }
 
@@ -932,6 +1010,18 @@
             document.getElementById('userDepartment').value = '';
             document.getElementById('userPosition').innerHTML = '<option value="">-- Select Department First --</option>';
         }
+
+        const savedLevel = (user.departments && user.departments.length > 0)
+            ? (user.departments[0].level || '') : '';
+        document.getElementById('userLevel').value = savedLevel || 'L2';
+        document.getElementById('employmentReason').value = '';
+        document.getElementById('employmentEffectiveFrom').value = yangonToday();
+        // Baseline = what the selects actually show after pre-fill, so a
+        // saved department/position missing from its dropdown (deleted
+        // since) does not read as a change the admin never made.
+        originalEmployment = currentEmployment();
+        originalEmployment.level = savedLevel;
+        updateEmploymentChangeUI();
         
         document.getElementById('userRegionTown').value = user.region_town || ''; 
         document.getElementById('userRole').value = user.role ? user.role.id : ''; 
@@ -952,6 +1042,21 @@
             return;
         }
 
+        // Silent-clear trap: changing department resets the position
+        // select to blank, and the payload always sends position_id —
+        // saving would clear the saved position without a word. Ask
+        // first; choosing a position in the new department avoids this.
+        if (isEdit && originalEmployment && originalEmployment.positionId) {
+            const current = currentEmployment();
+            if (current.departmentId !== originalEmployment.departmentId && !current.positionId) {
+                const confirmed = await window.appConfirm(
+                    "You changed the department and left Position blank. This user's current position will be cleared.",
+                    { title: "Position will be cleared", confirmText: "Save anyway" }
+                );
+                if (!confirmed) return;
+            }
+        }
+
         const btn = document.getElementById('saveBtn');
         const originalText = btn.innerHTML;
         btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Saving...`;
@@ -967,6 +1072,21 @@
             role_id: document.getElementById('userRole').value,
             is_active: document.getElementById('userActive').checked
         };
+
+        // Level needs a department (the API 400s on level without one,
+        // which would break edits of department-less users). Reason is
+        // recorded on the employment-history row, edit mode only.
+        if (payload.department_id) {
+            payload.user_level = document.getElementById('userLevel').value;
+        }
+        if (isEdit) {
+            const reason = document.getElementById('employmentReason').value.trim();
+            if (reason) payload.reason = reason;
+            if (employmentChanged()) {
+                const effectiveFrom = document.getElementById('employmentEffectiveFrom').value;
+                if (effectiveFrom) payload.effective_from = effectiveFrom;
+            }
+        }
 
         const url = isEdit ? `/api/v1/users/${id}` : '/api/v1/users/';
         const method = isEdit ? 'PUT' : 'POST';
@@ -1021,23 +1141,11 @@
         }
     }
 
-    // Error toast for delete/restore/permanent-delete: read the body as
-    // text first, because a proxy/server failure (502 HTML, empty body)
-    // is not JSON — res.json() would throw and the real reason would be
-    // misreported as a network error. A server answer is shown as-is;
-    // "Network error" is reserved for fetch itself throwing.
-    async function readServerError(res) {
-        try {
-            const text = await res.text();
-            if (text) {
-                try {
-                    const err = JSON.parse(text);
-                    if (err && err.detail) return `Error: ${err.detail}`;
-                } catch (e) { /* not JSON — fall through to status */ }
-            }
-        } catch (e) { /* unreadable body — fall through to status */ }
-        return `Server error (${res.status})`;
-    }
+    // Error toasts read the server's own reason through the shared
+    // window.readServerError (notifications.js) — the project-wide
+    // exact-reason helper. A page-local copy used to shadow it here
+    // with weaker behavior (no technical-text guard, and a list-shaped
+    // 422 detail rendered as "[object Object]"), so it was removed.
 
     async function deleteUser(id) {
         if (!(await window.appConfirm("Are you sure you want to disable and move this user to trash?", { title: "Disable user?", destructive: true }))) return;
@@ -1048,7 +1156,7 @@
             if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
             
             if (res.ok) { showToast("User disabled and moved to trash.", "success"); await loadUsers(); }
-            else { showToast(await readServerError(res), "error"); }
+            else { showToast(await window.readServerError(res), "error"); }
         } catch (err) { showToast("Network error while deleting user.", "error"); }
         finally { pendingUserMutations.delete(id); }
     }
@@ -1060,7 +1168,7 @@
             if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
             
             if (res.ok) { showToast("User restored and activated successfully.", "success"); await loadDeletedUsers(); }
-            else { showToast(await readServerError(res), "error"); }
+            else { showToast(await window.readServerError(res), "error"); }
         } catch (err) { showToast("Network error while restoring user.", "error"); }
     }
 
@@ -1071,7 +1179,7 @@
             if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
             
             if (res.ok) { showToast("User permanently deleted from database.", "success"); await loadDeletedUsers(); }
-            else { showToast(await readServerError(res), "error"); }
+            else { showToast(await window.readServerError(res), "error"); }
         } catch (err) { showToast("Network error while permanently deleting user.", "error"); }
     }
 

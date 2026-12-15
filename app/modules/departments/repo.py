@@ -97,12 +97,15 @@ async def list_departments_with_member_counts(
     return departments
 
 
-async def create_department(db: AsyncSession, dept_data: dict) -> Department:
+async def create_department(db: AsyncSession, dept_data: dict, *, commit: bool = True) -> Department:
     try:
         new_dept = Department(**dept_data)
         db.add(new_dept)
-        await db.commit()
-        await db.refresh(new_dept)
+        if commit:
+            await db.commit()
+            await db.refresh(new_dept)
+        else:
+            await db.flush()
         return new_dept
     except Exception as e:
         await db.rollback()
@@ -140,40 +143,52 @@ async def check_users_in_dept(db: AsyncSession, dept_id: UUID) -> bool:
     count = result.scalar()
     return count > 0
 
-async def update_department(db: AsyncSession, dept: Department, update_data: dict) -> Department:
+async def update_department(db: AsyncSession, dept: Department, update_data: dict, *, commit: bool = True) -> Department:
     try:
         for key, value in update_data.items():
             setattr(dept, key, value)
-        await db.commit()
-        await db.refresh(dept)
+        if commit:
+            await db.commit()
+            await db.refresh(dept)
+        else:
+            await db.flush()
         return dept
     except Exception as e:
         await db.rollback()
         raise e
 
-async def delete_department(db: AsyncSession, dept: Department) -> Department:
+async def delete_department(db: AsyncSession, dept: Department, *, commit: bool = True) -> Department:
     try:
         dept.is_deleted = True
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
         return dept
     except Exception as e:
         await db.rollback()
         raise e
 
-async def restore_department(db: AsyncSession, dept: Department) -> Department:
+async def restore_department(db: AsyncSession, dept: Department, *, commit: bool = True) -> Department:
     try:
         dept.is_deleted = False
-        await db.commit()
-        await db.refresh(dept)
+        if commit:
+            await db.commit()
+            await db.refresh(dept)
+        else:
+            await db.flush()
         return dept
     except Exception as e:
         await db.rollback()
         raise e
 
-async def hard_delete_department(db: AsyncSession, dept: Department):
+async def hard_delete_department(db: AsyncSession, dept: Department, *, commit: bool = True):
     try:
         await db.delete(dept)
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
     except Exception as e:
         await db.rollback()
         raise e

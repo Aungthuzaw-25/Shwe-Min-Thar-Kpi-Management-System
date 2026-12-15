@@ -2,7 +2,6 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,8 +28,17 @@ from app.modules.departments.schemas import (
 )
 from app.modules.tasks.models.task import Task
 from app.modules.tasks.models.task_history import TaskHistory
+from app.modules.users import permission_repo
 from app.modules.users.avatar import avatar_color_index, avatar_initials, avatar_url
+from app.modules.users.employment_history import (
+    demote_previous_department_head,
+    department_name,
+    normalize_level,
+    position_name,
+    record_employment_change,
+)
 from app.modules.users.models import Position, User
+from app.utils.audit import log_audit_trail
 
 router = APIRouter()
 
@@ -38,13 +46,26 @@ DEPARTMENT_VIEW_PERMISSION = "department.view"
 PERM_DEPARTMENT_EDIT = "department.edit"
 DEPARTMENT_NOT_FOUND = "Department not found."
 
-class ChangeLevelRequest(BaseModel):
-    user_level: str
 
-class TransferUserRequest(BaseModel):
-    user_id: UUID
-    old_department_id: UUID
-    new_department_id: UUID
+async def _current_employment(db: AsyncSession, user: User) -> tuple:
+    """(department_id, department_name, position_id, position_name,
+    level) from live membership/position — the old_* side of an
+    employment-history row."""
+    membership = (
+        await db.execute(
+            select(UserDepartment).where(
+                UserDepartment.user_id == user.id,
+                UserDepartment.is_deleted.is_(False),
+            )
+        )
+    ).scalars().first()
+    return (
+        membership.department_id if membership else None,
+        await department_name(db, membership.department_id if membership else None),
+        user.position_id,
+        await position_name(db, user.position_id),
+        normalize_level(membership.user_level) if membership else None,
+    )
 
 @router.post(
     "/",
@@ -62,7 +83,15 @@ async def create_department(payload: DepartmentCreate, db: AsyncSession = Depend
         raise HTTPException(status_code=400, detail="This department name is already in use.")
 
     try:
-        dept = await department_repo.create_department(db, payload.model_dump())
+        dept = await department_repo.create_department(
+            db, payload.model_dump(), commit=False
+        )
+        await log_audit_trail(
+            db, current_user.id, "DEPARTMENT_CREATED", "departments",
+            str(dept.id), None, {"name": dept.name}, commit=False,
+        )
+        await db.commit()
+        await db.refresh(dept)
         dept.member_count = 0  # freshly created: provably no members yet
         return dept
     except IntegrityError:
@@ -171,7 +200,16 @@ async def update_department(dept_id: UUID, payload: DepartmentUpdate, db: AsyncS
 
     try:
         update_data = payload.model_dump(exclude_unset=True)
-        dept = await department_repo.update_department(db, dept, update_data)
+        old_value = {"name": dept.name}
+        dept = await department_repo.update_department(
+            db, dept, update_data, commit=False
+        )
+        await log_audit_trail(
+            db, current_user.id, "DEPARTMENT_UPDATED", "departments",
+            str(dept.id), old_value, {"name": dept.name}, commit=False,
+        )
+        await db.commit()
+        await db.refresh(dept)
         dept.member_count = await department_repo.count_department_members(db, dept_id)
         return dept
     except IntegrityError:
@@ -197,7 +235,13 @@ async def delete_department(dept_id: UUID, db: AsyncSession = Depends(get_db), c
             detail="Cannot delete department. Users are still assigned to this department. Please transfer or remove them first."
         )
 
-    await department_repo.delete_department(db, dept)
+    await department_repo.delete_department(db, dept, commit=False)
+    await log_audit_trail(
+        db, current_user.id, "DEPARTMENT_DELETED", "departments",
+        str(dept.id), {"name": dept.name, "is_deleted": False},
+        {"name": dept.name, "is_deleted": True}, commit=False,
+    )
+    await db.commit()
     return {"message": "Department deactivated successfully (Soft Delete)"}
 
 @router.post(
@@ -218,7 +262,15 @@ async def restore_department(dept_id: UUID, db: AsyncSession = Depends(get_db), 
     if not dept.is_deleted:
         raise HTTPException(status_code=400, detail="Department is not deleted.")
 
-    return await department_repo.restore_department(db, dept)
+    dept = await department_repo.restore_department(db, dept, commit=False)
+    await log_audit_trail(
+        db, current_user.id, "DEPARTMENT_RESTORED", "departments",
+        str(dept.id), {"name": dept.name, "is_deleted": True},
+        {"name": dept.name, "is_deleted": False}, commit=False,
+    )
+    await db.commit()
+    await db.refresh(dept)
+    return dept
 
 @router.delete(
     "/{dept_id}/permanent",
@@ -243,7 +295,15 @@ async def permanent_delete_department(dept_id: UUID, db: AsyncSession = Depends(
         )
 
     try:
-        await department_repo.hard_delete_department(db, dept)
+        dept_id_value = dept.id
+        dept_name = dept.name
+        await department_repo.hard_delete_department(db, dept, commit=False)
+        await log_audit_trail(
+            db, current_user.id, "DEPARTMENT_PERMANENTLY_DELETED",
+            "departments", str(dept_id_value),
+            {"name": dept_name}, None, commit=False,
+        )
+        await db.commit()
         return {"message": "Department permanently deleted successfully (Hard Delete)"}
     except IntegrityError:
         await db.rollback()
@@ -283,17 +343,34 @@ async def assign_user_to_department(
         raise HTTPException(status_code=400, detail="User is already assigned to this department.")
 
     try:
+        # Employment history + audit in the SAME transaction (KPI
+        # timing rule): the as-of resolver must see this assignment.
+        old_employment = await _current_employment(db, target_user)
+        new_level = normalize_level(payload.user_level) or payload.user_level
         new_assignment = UserDepartment(user_id=payload.user_id, department_id=dept_id, user_level=payload.user_level)
         db.add(new_assignment)
+        await permission_repo.purge_user_overrides(db, payload.user_id)
+        await record_employment_change(
+            db,
+            target_user,
+            old_employment,
+            (
+                dept_id,
+                dept.name,
+                target_user.position_id,
+                old_employment[3],
+                new_level,
+            ),
+            current_user,
+        )
 
-        # 🌟 SECURITY FIX: Prevent Ghost L0 Heads by demoting previous head
-        if payload.user_level == "L0":
-            if dept.head_id and str(dept.head_id) != str(payload.user_id):
-                old_head_ud = (await db.execute(select(UserDepartment).where(UserDepartment.department_id == dept_id, UserDepartment.user_id == dept.head_id))).scalars().first()
-                if old_head_ud:
-                    old_head_ud.user_level = "L1" # Demote old head to L1
-                    db.add(old_head_ud)
-
+        # Prevent ghost L0 heads by demoting the previous head
+        # (with history + audit, same as the PUT path).
+        extra_bump_ids = []
+        if new_level == "L0":
+            extra_bump_ids = await demote_previous_department_head(
+                db, dept, target_user, current_user, None
+            )
             dept.head_id = target_user.id
             message = "User successfully assigned as Department Head (L0)."
         else:
@@ -301,7 +378,9 @@ async def assign_user_to_department(
 
         db.add(dept)
         await db.commit()
-        await bump_user_permissions_version(user_id)
+        await bump_user_permissions_version(payload.user_id)
+        for extra_user_id in extra_bump_ids:
+            await bump_user_permissions_version(extra_user_id)
         return {"message": message}
     except Exception as e:
         await db.rollback()
@@ -365,6 +444,45 @@ async def remove_user_from_department(dept_id: UUID, user_id: UUID, db: AsyncSes
             dept.head_id = None
             db.add(dept)
 
+        target_user = await db.get(User, user_id)
+        if target_user is not None:
+            # Employment history + audit in the SAME transaction
+            # (KPI timing rule). Old state = the removed membership;
+            # new state = any remaining active membership, else no
+            # department/level.
+            old_position_name = await position_name(db, target_user.position_id)
+            remaining = (
+                await db.execute(
+                    select(UserDepartment).where(
+                        UserDepartment.user_id == user_id,
+                        UserDepartment.department_id != dept_id,
+                        UserDepartment.is_deleted.is_(False),
+                    )
+                )
+            ).scalars().first()
+            await permission_repo.purge_user_overrides(db, user_id)
+            await record_employment_change(
+                db,
+                target_user,
+                (
+                    dept_id,
+                    dept.name if dept else None,
+                    target_user.position_id,
+                    old_position_name,
+                    normalize_level(ud.user_level),
+                ),
+                (
+                    remaining.department_id if remaining else None,
+                    await department_name(
+                        db, remaining.department_id if remaining else None
+                    ),
+                    target_user.position_id,
+                    old_position_name,
+                    normalize_level(remaining.user_level) if remaining else None,
+                ),
+                current_user,
+            )
+
         await db.delete(ud)
         await db.commit()
         await bump_user_permissions_version(user_id)
@@ -372,85 +490,6 @@ async def remove_user_from_department(dept_id: UUID, user_id: UUID, db: AsyncSes
     except Exception as e:
         await db.rollback()
         raise HTTPException(status_code=500, detail=f"Database transaction failed: {str(e)}")
-
-@router.put(
-    "/{dept_id}/users/{user_id}/level",
-    responses={
-        404: {"description": "User is not found in this department"},
-        422: {"description": "User level must be L0, L1, or L2"},
-        500: {"description": "Database transaction failed"},
-    },
-)
-async def change_user_level(dept_id: UUID, user_id: UUID, payload: ChangeLevelRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
-    enforce_permission(current_user, PERM_DEPARTMENT_EDIT)
-    await enforce_department_scope(db, current_user, dept_id)
-    ud = (await db.execute(select(UserDepartment).where(UserDepartment.department_id == dept_id, UserDepartment.user_id == user_id))).scalars().first()
-    if not ud: raise HTTPException(status_code=404, detail="User is not found in this department.")
-    normalized_level = payload.user_level.strip().upper().replace("LEVEL ", "L")
-    if normalized_level not in {"L0", "L1", "L2"}:
-        raise HTTPException(status_code=422, detail="user_level must be L0, L1, or L2.")
-
-    try:
-        ud.user_level = normalized_level
-        db.add(ud)
-
-        dept = await department_repo.get_department_by_id(db, dept_id)
-
-        # 🌟 SECURITY FIX: Handled L0 demotion to prevent ghost heads
-        if normalized_level == "L0":
-            if dept.head_id and str(dept.head_id) != str(user_id):
-                old_head_ud = (await db.execute(select(UserDepartment).where(UserDepartment.department_id == dept_id, UserDepartment.user_id == dept.head_id))).scalars().first()
-                if old_head_ud:
-                    old_head_ud.user_level = "L1"
-                    db.add(old_head_ud)
-            dept.head_id = user_id
-        elif str(dept.head_id) == str(user_id) and normalized_level != "L0":
-            dept.head_id = None
-
-        db.add(dept)
-        await db.commit()
-        await bump_user_permissions_version(user_id)
-        return {"message": "User level updated successfully."}
-    except Exception as e:
-        await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Database transaction failed: {str(e)}")
-
-@router.put(
-    "/transfer-user",
-    responses={
-        400: {"description": "User is already assigned to the target department"},
-        404: {"description": "User is not found in the old department"},
-        500: {"description": "Database transaction failed"},
-    },
-)
-async def transfer_user(payload: TransferUserRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
-    enforce_permission(current_user, PERM_DEPARTMENT_EDIT)
-    await enforce_department_scope(db, current_user, payload.old_department_id)
-    await enforce_department_scope(db, current_user, payload.new_department_id)
-    old_ud = (await db.execute(select(UserDepartment).where(UserDepartment.department_id == payload.old_department_id, UserDepartment.user_id == payload.user_id))).scalars().first()
-    if not old_ud: raise HTTPException(status_code=404, detail="User is not found in the old department.")
-
-    existing_new_ud = (await db.execute(select(UserDepartment).where(UserDepartment.department_id == payload.new_department_id, UserDepartment.user_id == payload.user_id))).scalars().first()
-    if existing_new_ud:
-        raise HTTPException(status_code=400, detail="User is already assigned to the target department.")
-
-    try:
-        old_dept = await department_repo.get_department_by_id(db, payload.old_department_id)
-        if old_dept and str(old_dept.head_id) == str(payload.user_id):
-            old_dept.head_id = None
-            db.add(old_dept)
-
-        new_ud = UserDepartment(user_id=payload.user_id, department_id=payload.new_department_id, user_level=old_ud.user_level)
-        db.add(new_ud)
-        await db.delete(old_ud)
-
-        await db.commit()
-        await bump_user_permissions_version(payload.user_id)
-        return {"message": "User transferred to the new department successfully."}
-    except Exception as e:
-        await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Database transaction failed: {str(e)}")
-
 
 # ==============================================================================
 # 🌟 SUPER ADMIN: Department Process Tracking API

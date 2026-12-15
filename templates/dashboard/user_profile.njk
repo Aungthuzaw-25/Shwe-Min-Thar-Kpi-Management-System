@@ -95,6 +95,28 @@
                 </table>
             </div>
         </div>
+
+        <!-- Employment History -->
+        <div class="lg:col-span-12 bg-white rounded-3xl shadow-sm border border-gray-100 flex flex-col overflow-hidden animate-fade-in-up csp-delay-3">
+            <div class="px-5 sm:px-8 py-4 sm:py-6 border-b border-gray-100 bg-slate-50 flex items-center gap-3 shrink-0">
+                <div class="bg-blue-100 p-2 sm:p-2.5 rounded-xl text-blue-800 shadow-inner shrink-0">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </div>
+                <div>
+                    <h3 class="text-lg sm:text-xl font-extrabold text-blue-950 tracking-tight">Employment History</h3>
+                    <p class="text-[10px] sm:text-xs text-slate-500 mt-0.5 sm:mt-1 font-medium">Department, position, and level changes, newest first.</p>
+                </div>
+            </div>
+            <div id="employmentHistoryList" class="divide-y divide-gray-50">
+                <div class="p-8 sm:p-12 text-center text-slate-400 flex flex-col items-center justify-center">
+                    <svg class="animate-spin h-6 w-6 sm:h-8 sm:w-8 text-blue-900 mb-3 sm:mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span class="font-medium text-xs sm:text-sm">Loading employment history...</span>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -136,9 +158,76 @@
             .replaceAll("'", "&#039;");
     }
 
+    // Employment history timestamps are instants: always shown as
+    // their Asia/Yangon date/time (the project timezone standard),
+    // never a slice of the UTC value. Naive values are UTC.
+    function formatHistoryTime(value) {
+        if (!value) return "—";
+        const text = String(value);
+        const normalized = /(?:Z|[+-]\d{2}:\d{2})$/.test(text) ? text : `${text}Z`;
+        const date = new Date(normalized);
+        if (Number.isNaN(date.getTime())) return "—";
+        return new Intl.DateTimeFormat('en-GB', {
+            day: '2-digit', month: 'short', year: 'numeric',
+            hour: 'numeric', minute: '2-digit', hour12: true,
+            timeZone: 'Asia/Yangon',
+        }).format(date);
+    }
+
+    function historyChangeLine(label, oldValue, newValue) {
+        if ((oldValue || null) === (newValue || null)) return "";
+        return `<p class="text-xs sm:text-sm text-slate-600"><span class="font-bold text-slate-700">${label}:</span> ${escapeHTML(oldValue || "—")} <span class="text-slate-400">→</span> <span class="font-bold text-blue-950">${escapeHTML(newValue || "—")}</span></p>`;
+    }
+
+    async function loadEmploymentHistory(userId) {
+        const list = document.getElementById("employmentHistoryList");
+        try {
+            const response = await fetchWithTimeout(`/api/v1/users/${userId}/employment-history`);
+            if (response.status === 401 || response.status === 403) {
+                window.location.href = '/auth/login';
+                return;
+            }
+            if (!response.ok) throw new Error(await window.readServerError(response));
+            const data = await response.json();
+            const history = (data && Array.isArray(data.history)) ? data.history : [];
+            if (history.length === 0) {
+                list.innerHTML = `<div class="px-5 sm:px-8 py-10 sm:py-14 text-center text-slate-400 font-medium text-xs sm:text-sm">No employment changes recorded yet.</div>`;
+                return;
+            }
+            list.innerHTML = history.map(entry => {
+                const isInitial = !entry.old_department_name && !entry.old_position_name && !entry.old_user_level;
+                const lines = isInitial
+                    ? `<p class="text-xs sm:text-sm font-bold text-blue-950">Initial assignment</p>
+                       <p class="text-xs sm:text-sm text-slate-600">${escapeHTML(entry.new_department_name || "—")} · ${escapeHTML(entry.new_position_name || "No position")} · ${escapeHTML(entry.new_user_level || "—")}</p>`
+                    : [
+                        historyChangeLine("Department", entry.old_department_name, entry.new_department_name),
+                        historyChangeLine("Position", entry.old_position_name, entry.new_position_name),
+                        historyChangeLine("Level", entry.old_user_level, entry.new_user_level),
+                      ].filter(Boolean).join("");
+                const reason = entry.reason
+                    ? `<p class="text-xs sm:text-sm text-slate-500 italic mt-1">"${escapeHTML(entry.reason)}"</p>` : "";
+                const changedBy = entry.changed_by_name
+                    ? `<p class="text-[10px] sm:text-xs text-slate-400 mt-0.5">Changed by ${escapeHTML(entry.changed_by_name)}</p>` : "";
+                return `<div class="px-5 sm:px-8 py-4 sm:py-5 flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-4">
+                    <div class="flex-1 min-w-0 space-y-0.5">${lines}${reason}</div>
+                    <div class="shrink-0 sm:text-right">
+                        <p class="text-xs sm:text-sm font-bold text-slate-700">${escapeHTML(formatHistoryTime(entry.created_at))}</p>
+                        ${changedBy}
+                    </div>
+                </div>`;
+            }).join("");
+        } catch (error) {
+            console.error(error);
+            const reason = window.displayErrorText ? window.displayErrorText(error) : "Error loading employment history.";
+            list.innerHTML = `<div class="px-5 sm:px-8 py-10 sm:py-14 text-center text-red-500 font-bold text-xs sm:text-sm">${escapeHTML(reason)}</div>`;
+        }
+    }
+
     document.addEventListener("DOMContentLoaded", async () => {
         const userId = document.getElementById("targetUserId").value;
         if(!userId) return;
+
+        loadEmploymentHistory(userId);
 
         try {
             const response = await fetchWithTimeout(`/api/v1/users/${userId}`);

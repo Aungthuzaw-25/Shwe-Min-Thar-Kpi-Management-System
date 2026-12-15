@@ -36,11 +36,3 @@ class DepartmentDetailResponse(DepartmentResponse):
 class AssignUserRequest(BaseModel):
     user_id: UUID
     user_level: str
-
-class ChangeLevelRequest(BaseModel):
-    user_level: str
-
-class TransferUserRequest(BaseModel):
-    user_id: UUID
-    old_department_id: UUID
-    new_department_id: UUID

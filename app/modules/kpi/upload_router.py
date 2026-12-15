@@ -31,7 +31,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.utils.exceptions import InvalidFileException
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -43,10 +43,12 @@ from app.core.dependencies import (
 from app.core.idempotency import idempotency_guard
 from app.core.timezone import as_application_time
 from app.database.connection import get_db
+from app.models.user_employment_history import UserEmploymentHistory
 from app.modules.departments.models import Department, UserDepartment
 from app.modules.kpi.engine import (
     KPICalculationEngine,
     any_formula_applies_to_period,
+    employment_as_of_bulk,
 )
 from app.modules.kpi.models import (
     KPIFormula,
@@ -209,13 +211,17 @@ async def _resolve_period(
 
 
 async def _resolve_user_formula(
-    db: AsyncSession, user: User, period: KPIPeriod
+    db: AsyncSession, user: User, period: KPIPeriod, employment=None
 ) -> KPIFormula | None:
     """Resolve against the SELECTED period itself (the single
     applicability rule) — no date-based period re-derivation, so an
-    overlapping neighbour period can no longer poison a download."""
+    overlapping neighbour period can no longer poison a download.
+    ``employment`` is the bulk-preloaded as-of snapshot (KPI timing
+    rule); omitted, the engine resolves it per user."""
     try:
-        return await KPICalculationEngine.get_formula_for_period(db, user, period)
+        return await KPICalculationEngine.get_formula_for_period(
+            db, user, period, employment
+        )
     except ValueError as exc:
         raise UploadValidationError(
             f"KPI formula resolution is ambiguous for {user.email} in the selected period."
@@ -426,9 +432,16 @@ async def _build_upload_rows(
 async def _load_upload_formula_context(db, users, period):
     formulas_by_user: dict[UUID, KPIFormula] = {}
     contracts_by_user: dict[UUID, frozenset[str]] = {}
+    # KPI timing rule: employment as of the period start for the
+    # whole scope in ONE history query (statement count stays flat).
+    employment_by_user = await employment_as_of_bulk(
+        db, users, as_application_time(period.start_date).date()
+    )
     for user in users:
         try:
-            formula = await _resolve_user_formula(db, user, period)
+            formula = await _resolve_user_formula(
+                db, user, period, employment_by_user.get(user.id)
+            )
         except UploadValidationError:
             continue
         if formula is None:
@@ -521,8 +534,7 @@ async def _build_period_upload_rows(
 ) -> tuple[list[ValidatedUploadRow], list[str]]:
     errors: list[str] = []
     department_ids = await get_authorized_department_ids(db, current_user)
-    users_statement = _scoped_active_users_statement(department_ids)
-    users = (await db.execute(users_statement)).scalars().unique().all()
+    users = await _scoped_users_for_period(db, department_ids, period)
     user_by_email = {
         str(user.email).strip().casefold(): user
         for user in users
@@ -635,6 +647,77 @@ def _scoped_active_users_statement(
     return statement.order_by(func.lower(User.email))
 
 
+async def _scoped_users_for_period(
+    db: AsyncSession, department_ids: set[str] | None, period: KPIPeriod
+) -> list[User]:
+    """Upload/template scope for one period (Zenn, 2026-12-15): an
+    employee transferred mid-period may be uploaded by BOTH the old
+    and the new department admin for that period. Scope therefore
+    includes employees whose LIVE department is in scope OR whose
+    employment AS OF the period start was in scope. Formula
+    resolution stays as-of either way (old department formula)."""
+    users = (
+        await db.execute(_scoped_active_users_statement(department_ids))
+    ).scalars().unique().all()
+    if department_ids is None:
+        return list(users)
+    database_department_ids = [UUID(department_id) for department_id in department_ids]
+    known_ids = {user.id for user in users}
+    # Candidates: anyone whose history touches a scoped department.
+    # If their as-of department is in scope, that department appears
+    # as some row's old/new department, so this catches them all;
+    # the as-of resolution below makes the final call.
+    candidate_ids = (
+        await db.execute(
+            select(UserEmploymentHistory.user_id)
+            .where(
+                or_(
+                    UserEmploymentHistory.old_department_id.in_(
+                        database_department_ids
+                    ),
+                    UserEmploymentHistory.new_department_id.in_(
+                        database_department_ids
+                    ),
+                ),
+                UserEmploymentHistory.user_id.is_not(None),
+            )
+            .distinct()
+        )
+    ).scalars().all()
+    extra_ids = [user_id for user_id in candidate_ids if user_id not in known_ids]
+    if not extra_ids:
+        return list(users)
+    candidates = (
+        await db.execute(
+            select(User)
+            .options(
+                selectinload(User.user_departments).selectinload(
+                    UserDepartment.department
+                ),
+                selectinload(User.position),
+            )
+            .where(
+                User.id.in_(extra_ids),
+                User.is_active.is_(True),
+                User.is_deleted.is_(False),
+            )
+        )
+    ).scalars().unique().all()
+    if not candidates:
+        return list(users)
+    employment_by_user = await employment_as_of_bulk(
+        db, candidates, as_application_time(period.start_date).date()
+    )
+    merged = list(users) + [
+        candidate
+        for candidate in candidates
+        if employment_by_user[candidate.id].department_id is not None
+        and str(employment_by_user[candidate.id].department_id) in department_ids
+    ]
+    merged.sort(key=lambda user: str(user.email or "").lower())
+    return merged
+
+
 def _visible_department_name(
     user: User, department_ids: set[str] | None
 ) -> str | None:
@@ -651,7 +734,9 @@ def _visible_department_name(
     return None
 
 
-def _user_metadata(user: User, department_ids: set[str] | None) -> dict[str, str]:
+def _user_metadata(
+    user: User, department_ids: set[str] | None, employment=None
+) -> dict[str, str]:
     memberships = [
         membership
         for membership in (user.user_departments or [])
@@ -661,13 +746,28 @@ def _user_metadata(user: User, department_ids: set[str] | None) -> dict[str, str
             or str(membership.department_id) in department_ids
         )
     ]
-    return {
+    metadata = {
         "Email": str(user.email),
         "Employee Name": f"{user.first_name} {user.last_name}".strip(),
         "Department": _visible_department_name(user, department_ids) or "N/A",
         "Position": user.position.name if user.position else "N/A",
         "Level": memberships[0].user_level if memberships else "N/A",
     }
+    # KPI timing rule: the template row describes the employee as of
+    # the period start (the state their formula resolved from), so a
+    # mid-period transfer/promotion shows the old department /
+    # position / level for that period.
+    if employment is not None:
+        if employment.department_name and (
+            department_ids is None
+            or str(employment.department_id) in department_ids
+        ):
+            metadata["Department"] = employment.department_name
+        if employment.position_name:
+            metadata["Position"] = employment.position_name
+        if employment.user_level:
+            metadata["Level"] = employment.user_level
+    return metadata
 
 
 async def list_import_periods(
@@ -730,17 +830,20 @@ async def export_kpi_template(
             allow_custom_period=await get_kpi_allow_custom_period_upload(db),
         )
         department_ids = await get_authorized_department_ids(db, current_user)
-        users = (
-            await db.execute(_scoped_active_users_statement(department_ids))
-        ).scalars().unique().all()
+        users = await _scoped_users_for_period(db, department_ids, period)
         if not users:
             raise UploadValidationError(
                 "No active employees are in scope for this period, so the template would list nobody. "
                 "Check that the employees are active in departments you can access."
             )
         formulas_by_user = {}
+        employment_by_user = await employment_as_of_bulk(
+            db, users, as_application_time(period.start_date).date()
+        )
         for user in users:
-            formula = await _resolve_user_formula(db, user, period)
+            formula = await _resolve_user_formula(
+                db, user, period, employment_by_user.get(user.id)
+            )
             if formula is not None:
                 formulas_by_user[user.id] = formula
         if not formulas_by_user:
@@ -767,7 +870,9 @@ async def export_kpi_template(
         for user in users:
             if user.id not in formulas_by_user:
                 continue
-            metadata = _user_metadata(user, department_ids)
+            metadata = _user_metadata(
+                user, department_ids, employment_by_user.get(user.id)
+            )
             worksheet.append(
                 [safe_spreadsheet_value(metadata.get(header, None)) if header in EMPLOYEE_HEADERS else None
                  for header in contract.headers]

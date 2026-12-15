@@ -12,6 +12,8 @@ const users = fs.readFileSync(
   path.join(repoRoot, "templates/dashboard/users.njk"), "utf8");
 const periods = fs.readFileSync(
   path.join(repoRoot, "templates/dashboard/kpi_periods.njk"), "utf8");
+const notifications = fs.readFileSync(
+  path.join(repoRoot, "static/js/notifications.js"), "utf8");
 
 // The page's own escapeHTML helper, extracted and run as-is.
 function loadEscapeHTML() {
@@ -43,8 +45,12 @@ describe("Error text escaping (script-theft hardening item 1)", () => {
     expect(users.match(/\$\{escapeHTML\(reason\)\}/g).length).toBe(2);
     // ...so the string builder itself must stay raw: escaping there would
     // double-encode (toast would show &amp;lt; literally) and corrupt wording.
-    expect(users).toContain("if (err && err.detail) return `Error: ${err.detail}`;");
-    expect(users).not.toContain("return `Error: ${escapeHTML(err.detail)}`;");
+    // The builder is the shared helper in notifications.js now (the
+    // page-local copy that shadowed it was removed); users.njk must not
+    // grow a local variant again.
+    expect(users).not.toContain("async function readServerError(res)");
+    expect(notifications).toContain("return `Error: ${detail}`;");
+    expect(notifications).not.toContain("return `Error: ${escapeHtml(detail)}`;");
   });
 
   it("period-overlap detail path stays escaped at render (untouched)", () => {

@@ -14,21 +14,24 @@ function fnBody(name) {
 }
 
 describe('Users delete/restore/permanent-delete error toasts', () => {
-  it('reads the error body as text (never res.json) in all three functions', () => {
-    expect(users).toContain('async function readServerError(res)');
-    expect(users).toContain('await res.text()');
+  it('reads the error body through the shared helper (never res.json) in all three functions', () => {
+    // No page-local readServerError copy: it shadowed the shared
+    // exact-reason helper (notifications.js) with weaker behavior.
+    expect(users).not.toContain('async function readServerError(res)');
     for (const name of ['deleteUser', 'restoreUser', 'permanentDeleteUser']) {
       const body = fnBody(name);
-      expect(body).toContain('readServerError(res)');
+      expect(body).toContain('window.readServerError(res)');
       expect(body).not.toContain('res.json()');
     }
   });
 
   it('shows the server detail for JSON errors and the status otherwise', () => {
-    const helper = users.slice(users.indexOf('async function readServerError(res)'), users.indexOf('async function deleteUser('));
-    expect(helper).toContain('JSON.parse(text)');
-    expect(helper).toContain('Error: ${err.detail}');
-    expect(helper).toContain('Server error (${res.status})');
+    // That behavior now lives in the shared helper; its exact-reason
+    // cases (string detail, validation-422 list, technical guard) are
+    // pinned in errorReasonExact.test.js. Here: the page must not
+    // reintroduce a local variant.
+    expect(users).not.toContain('Error: ${err.detail}');
+    expect(users).toContain('window.readServerError');
   });
 
   it('keeps "Network error" only for fetch itself throwing', () => {

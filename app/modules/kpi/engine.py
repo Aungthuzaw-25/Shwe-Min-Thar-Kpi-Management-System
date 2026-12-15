@@ -4,7 +4,7 @@ import logging
 import operator
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, desc, func, or_
@@ -13,6 +13,7 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
 from app.core.timezone import as_application_time
+from app.models.user_employment_history import UserEmploymentHistory
 from app.modules.kpi.engine_helpers import (
     load_month_targets,
     missing_target_actuals,
@@ -130,13 +131,160 @@ def _normalize_user_level(value):
     return normalized if normalized in {"L0", "L1", "L2"} else None
 
 
-async def _find_fallback_formula(db, user, target_month: str):
+# ----------------------------------------------------------------------
+# Employment as of a date — KPI timing rule (Zenn, 2026-12-15)
+# ----------------------------------------------------------------------
+@dataclass(frozen=True)
+class EmploymentSnapshot:
+    """Department / position / level used for formula targeting."""
+
+    department_id: UUID | None
+    department_name: str | None
+    position_id: UUID | None
+    position_name: str | None
+    user_level: str | None
+
+
+def _live_employment(user) -> EmploymentSnapshot:
     department_id, user_level = _active_membership_context(user)
+    if not department_id and _has_active_position(user):
+        department_id = user.position.department_id
+    return EmploymentSnapshot(
+        department_id=department_id,
+        department_name=None,
+        position_id=user.position_id,
+        position_name=user.position.name if user.position else None,
+        user_level=user_level,
+    )
+
+
+def _row_effective_date(row: UserEmploymentHistory) -> date:
+    if row.effective_from is not None:
+        return row.effective_from
+    return as_application_time(row.created_at).date()
+
+
+def _pick_employment_as_of(rows, user, as_of: date) -> EmploymentSnapshot:
+    """Boundary rules from the Database design doc: a change applies
+    to a period iff its effective date is on or before the period
+    start date (Yangon). Latest eligible row's new_* is the state;
+    no eligible row falls back to joined-mid-period live employment,
+    else the earliest row's old_* (or the launch seed's new_*)."""
+    if not rows:
+        return _live_employment(user)
+    eligible = [row for row in rows if _row_effective_date(row) <= as_of]
+    if eligible:
+        row = max(
+            eligible,
+            key=lambda r: (_row_effective_date(r), r.created_at, str(r.id)),
+        )
+        return EmploymentSnapshot(
+            department_id=row.new_department_id,
+            department_name=row.new_department_name,
+            position_id=row.new_position_id,
+            position_name=row.new_position_name,
+            user_level=_normalize_user_level(row.new_user_level),
+        )
+    if user.created_at and as_application_time(user.created_at).date() > as_of:
+        # Joined after the period started: first period uses live
+        # employment.
+        return _live_employment(user)
+    earliest = min(
+        rows, key=lambda r: (_row_effective_date(r), r.created_at, str(r.id))
+    )
+    if (
+        earliest.old_department_id is not None
+        or earliest.old_department_name is not None
+        or earliest.old_position_id is not None
+        or earliest.old_position_name is not None
+        or earliest.old_user_level is not None
+    ):
+        return EmploymentSnapshot(
+            department_id=earliest.old_department_id,
+            department_name=earliest.old_department_name,
+            position_id=earliest.old_position_id,
+            position_name=earliest.old_position_name,
+            user_level=_normalize_user_level(earliest.old_user_level),
+        )
+    # Launch seed: employment at launch is the best proxy for
+    # pre-launch periods.
+    return EmploymentSnapshot(
+        department_id=earliest.new_department_id,
+        department_name=earliest.new_department_name,
+        position_id=earliest.new_position_id,
+        position_name=earliest.new_position_name,
+        user_level=_normalize_user_level(earliest.new_user_level),
+    )
+
+
+async def employment_as_of(db, user, as_of: date) -> EmploymentSnapshot:
+    """Employment state for KPI resolution as of a Yangon date
+    (normally a period's start date)."""
+    if getattr(user, "id", None) is None:
+        return _live_employment(user)
+    rows = (
+        await db.execute(
+            select(UserEmploymentHistory).where(
+                UserEmploymentHistory.user_id == user.id
+            )
+        )
+    ).scalars().all()
+    return _pick_employment_as_of(rows, user, as_of)
+
+
+async def employment_as_of_bulk(db, users, as_of: date) -> dict:
+    """Bulk variant for upload/template scope: ONE history query for
+    all scoped users, picked per user in Python (statement count)."""
+    users = list(users)
+    if not users:
+        return {}
+    identified = [user for user in users if getattr(user, "id", None) is not None]
+    rows = (
+        await db.execute(
+            select(UserEmploymentHistory).where(
+                UserEmploymentHistory.user_id.in_([user.id for user in identified])
+            )
+        )
+    ).scalars().all() if identified else []
+    rows_by_user: dict = {}
+    for row in rows:
+        rows_by_user.setdefault(row.user_id, []).append(row)
+    return {
+        user.id: _pick_employment_as_of(rows_by_user.get(user.id, []), user, as_of)
+        for user in users
+    }
+
+
+def _employment_position_filter(employment: EmploymentSnapshot):
+    if employment.position_id:
+        if employment.position_name:
+            return or_(
+                KPIFormula.position_id == employment.position_id,
+                and_(
+                    KPIFormula.position_id.is_(None),
+                    KPIFormula.position_name == employment.position_name,
+                ),
+            )
+        return KPIFormula.position_id == employment.position_id
+    # Position deleted since (FK SET NULL) or never held: the name
+    # snapshot still matches name-targeted formulas; no name at all
+    # keeps the historical "Unknown" targeting.
+    return and_(
+        KPIFormula.position_id.is_(None),
+        KPIFormula.position_name == (employment.position_name or "Unknown"),
+    )
+
+
+async def _find_fallback_formula(db, user, target_month: str, employment=None):
+    if employment is None:
+        year, month = (int(part) for part in target_month.split("-"))
+        employment = await employment_as_of(db, user, date(year, month, 1))
+    department_id, user_level = employment.department_id, employment.user_level
     if not department_id and _has_active_position(user):
         department_id = user.position.department_id
     if not department_id or not user_level:
         return None
-    position_filter = _fallback_position_filter(user)
+    position_filter = _employment_position_filter(employment)
     statement = select(KPIFormula).options(
         selectinload(KPIFormula.scoring_rules)
     ).where(
@@ -178,22 +326,6 @@ def _has_active_position(user) -> bool:
         user.position
         and user.position.is_active
         and not user.position.is_deleted
-    )
-
-
-def _fallback_position_filter(user):
-    if user.position_id and user.position:
-        return or_(
-            KPIFormula.position_id == user.position_id,
-            and_(
-                KPIFormula.position_id.is_(None),
-                KPIFormula.position_name == user.position.name,
-            ),
-        )
-    position_name = user.position.name if user.position else "Unknown"
-    return and_(
-        KPIFormula.position_id.is_(None),
-        KPIFormula.position_name == position_name,
     )
 
 
@@ -246,18 +378,27 @@ async def formula_applies_to_period(
     return formula.effective_month <= period_month
 
 
-async def _find_fallback_formula_for_period(db, user, period):
+async def _find_fallback_formula_for_period(db, user, period, employment=None):
     """Fallback targeting (department/level/position) for ONE period,
     filtered by the single applicability rule. Formulas with a
     current link to this period outrank legacy-applicable ones;
     within a tier the historical priority holds (effective_month,
-    then version)."""
-    department_id, user_level = _active_membership_context(user)
+    then version).
+
+    Targeting reads employment AS OF the period start (KPI timing
+    rule): a mid-period promotion/transfer keeps the old formula
+    until the next period. Callers resolving many users pass a
+    bulk-preloaded snapshot to keep the statement count flat."""
+    if employment is None:
+        employment = await employment_as_of(
+            db, user, as_application_time(period.start_date).date()
+        )
+    department_id, user_level = employment.department_id, employment.user_level
     if not department_id and _has_active_position(user):
         department_id = user.position.department_id
     if not department_id or not user_level:
         return None
-    position_filter = _fallback_position_filter(user)
+    position_filter = _employment_position_filter(employment)
     statement = select(KPIFormula).options(
         selectinload(KPIFormula.scoring_rules)
     ).where(
@@ -761,7 +902,7 @@ class KPICalculationEngine:
         return max(0.0, float(max_score) - total_deduction)
 
     @staticmethod
-    async def get_applicable_formula_and_period(db: AsyncSession, user: User, target_date: datetime) -> tuple[KPIFormula | None, KPIPeriod | None]:
+    async def get_applicable_formula_and_period(db: AsyncSession, user: User, target_date: datetime, employment=None) -> tuple[KPIFormula | None, KPIPeriod | None]:
         """
         🌟 Fully Relational Connection:
         Period ကို ရှာမည် -> ထို Period တွင် Assign လုပ်ထားသော Assignment ကို ရှာမည် -> Formula ကို ဆွဲထုတ်မည်။
@@ -809,11 +950,11 @@ class KPICalculationEngine:
             # No period contains the date — nothing period-based can
             # apply; the legacy month fallback is the only answer
             # (date-only calculation entry points rely on it).
-            return await _find_fallback_formula(db, user, target_date.strftime("%Y-%m")), period
-        return await _find_fallback_formula_for_period(db, user, period), period
+            return await _find_fallback_formula(db, user, target_date.strftime("%Y-%m"), employment), period
+        return await _find_fallback_formula_for_period(db, user, period, employment), period
 
     @staticmethod
-    async def get_formula_for_period(db: AsyncSession, user: User, period: KPIPeriod):
+    async def get_formula_for_period(db: AsyncSession, user: User, period: KPIPeriod, employment=None):
         """Period-explicit resolution (template download + uploads):
         the assignment for THIS period first, then the period
         fallback — all under the single applicability rule, with no
@@ -839,7 +980,7 @@ class KPICalculationEngine:
             formula = (await db.execute(stmt_form)).scalars().first()
             if formula and await formula_applies_to_period(db, formula, period):
                 return formula
-        return await _find_fallback_formula_for_period(db, user, period)
+        return await _find_fallback_formula_for_period(db, user, period, employment)
 
     @staticmethod
     async def resolve_explicit_calculation_context(
@@ -1113,16 +1254,26 @@ async def trigger_kpi_recalculation(
     
     if not user: return
 
-    if not department_id:
-        if user.user_departments:
-            department_id = user.user_departments[0].department_id
-        elif user.position:
-            department_id = user.position.department_id
-
-    if not department_id: return
-    if not await is_level_kpi_enabled(db, user_level, department_id): return
-
     period_range = calendar_period_range(PeriodType.MONTHLY, target_date)
+    # KPI timing rule: the level/department gate reads employment AS
+    # OF the recalc period's start, so a mid-period promotion's
+    # current-period task review checks the OLD level setting (the
+    # same state formula resolution will use). Caller-passed values
+    # remain the fallback when history has nothing to say.
+    employment = await employment_as_of(
+        db, user, as_application_time(period_range.start_inclusive).date()
+    )
+    gate_level = employment.user_level or user_level
+    gate_department_id = employment.department_id or department_id
+    if not gate_department_id:
+        if user.user_departments:
+            gate_department_id = user.user_departments[0].department_id
+        elif user.position:
+            gate_department_id = user.position.department_id
+
+    if not gate_department_id: return
+    if not await is_level_kpi_enabled(db, gate_level, gate_department_id): return
+
     await KPICalculationEngine.execute_kpi_calculation(
         db,
         user,
