@@ -35,13 +35,19 @@ def _formula_categories(formula: KPIFormula) -> set[str]:
     return names
 
 
-async def get_eligible_kpi_categories_for_user(
+async def get_eligible_kpi_formulas_for_user(
     db: AsyncSession, user_id: UUID
-) -> set[str]:
-    """Return canonical KPI categories configured for a user's current context."""
+) -> list[KPIFormula]:
+    """Return the ACTIVE formulas matching a user's current context.
+
+    One matching implementation shared by the category union (self-task
+    modal) and the per-formula picker (assign-task modal): same department
+    + level + ACTIVE + not deleted, position match else no-position
+    fallback. An empty list means the user has no matching formula.
+    """
     user = await db.get(User, user_id)
     if not user or not user.is_active or user.is_deleted or not user.position_id:
-        return set()
+        return []
 
     department_link = (
         await db.execute(
@@ -52,11 +58,11 @@ async def get_eligible_kpi_categories_for_user(
         )
     ).scalars().first()
     if not department_link:
-        return set()
+        return []
 
     position = await db.get(Position, user.position_id)
     if not position or not position.is_active or position.is_deleted:
-        return set()
+        return []
     position_name = _normalized_name(position.name if position else "")
     formulas = (
         await db.execute(
@@ -83,7 +89,14 @@ async def get_eligible_kpi_categories_for_user(
         elif not formula.position_id and not formula_position_name:
             fallback_formulas.append(formula)
 
-    selected_formulas = matching_formulas or fallback_formulas
+    return matching_formulas or fallback_formulas
+
+
+async def get_eligible_kpi_categories_for_user(
+    db: AsyncSession, user_id: UUID
+) -> set[str]:
+    """Return canonical KPI categories configured for a user's current context."""
+    selected_formulas = await get_eligible_kpi_formulas_for_user(db, user_id)
     formula_names = {
         name
         for formula in selected_formulas

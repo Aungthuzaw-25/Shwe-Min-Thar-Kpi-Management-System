@@ -106,7 +106,9 @@ function fakeElement(handler, attrs = {}) {
     nodeType: 1,
     parentElement: null,
     closest: function (selector) {
-      return selector === "[data-csp-onclick]" && this._attrs["data-csp-onclick"] ? this : null;
+      if (selector === "[data-csp-onclick]" && this._attrs["data-csp-onclick"]) return this;
+      if (selector === "[data-csp-onchange]" && this._attrs["data-csp-onchange"]) return this;
+      return null;
     },
   };
   if (handler !== null) el._attrs["data-csp-onclick"] = handler;
@@ -136,6 +138,36 @@ describe("CSP bridge dispatch behaviour (vm harness)", () => {
     click({ target: fakeElement("evilFn('x')"), preventDefault: () => {} });
     click({ target: fakeElement("fetch('https://evil.example/')"), preventDefault: () => {} });
     expect(trace).toEqual([]);
+  });
+
+  it("refuses this.value args on change (the trap: silently never invoked)", () => {
+    const sandbox = loadBridge();
+    const trace = [];
+    sandbox.loadFormulasForReceiver = (...args) => trace.push([...args]);
+    const el = fakeElement(null);
+    el._attrs["data-csp-onchange"] = "loadFormulasForReceiver(this.value)";
+    sandbox.__listeners.change({ target: el, preventDefault: () => {} });
+    expect(trace).toEqual([]);
+  });
+
+  it("dispatches this args on change, passing the element itself", () => {
+    const sandbox = loadBridge();
+    const trace = [];
+    sandbox.loadFormulasForReceiver = (...args) => trace.push([...args]);
+    const el = fakeElement(null);
+    el._attrs["data-csp-onchange"] = "loadFormulasForReceiver(this)";
+    sandbox.__listeners.change({ target: el, preventDefault: () => {} });
+    expect(trace).toHaveLength(1);
+    expect(trace[0][0]).toBe(el);
+  });
+
+  it("removes the parent for the fixed DOM-remove action (toast dismiss)", () => {
+    const sandbox = loadBridge();
+    let removed = false;
+    const el = fakeElement("this.parentElement.remove()");
+    el.parentElement = { remove: () => { removed = true; } };
+    sandbox.__listeners.click({ target: el, preventDefault: () => {} });
+    expect(removed).toBe(true);
   });
 
   it("still converts MutationObserver-added nodes for allowlisted names", () => {

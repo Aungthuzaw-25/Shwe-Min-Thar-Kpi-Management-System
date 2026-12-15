@@ -19,6 +19,10 @@ class TaskBase(BaseModel):
 class TaskCreate(TaskBase):
     owner_id: UUID | None = None
     category: str = Field(..., description="Admin သတ်မှတ်ထားသော Category ထဲမှ ရွေးချယ်ရန်")
+    # Validation-only: when the assigner picked one formula first, the
+    # category must belong to THAT formula (checked in
+    # _validate_assigned_task_payload). Never stored on the task.
+    formula_id: UUID | None = Field(None, description="ရွေးထားသော Active Formula — category က ဒီ formula ထဲမှာ ရှိရမည်")
 
 class TaskItemCreate(TaskBase):
     owner_id: UUID | None = None
@@ -26,6 +30,10 @@ class TaskItemCreate(TaskBase):
 class BulkTaskCreate(BaseModel):
     category: str = Field(..., description="ဤ Task အားလုံးအတွက် သက်ဆိုင်ရာ Category တစ်ခုတည်း")
     tasks: list[TaskItemCreate] = Field(..., description="အဆိုပါ Category အောက်တွင် ထည့်သွင်းမည့် Task စာရင်း")
+    # Validation-only: same as TaskCreate.formula_id — when the assigner
+    # picked one formula first, the category must belong to THAT formula.
+    # Never stored on the task.
+    formula_id: UUID | None = Field(None, description="ရွေးထားသော Active Formula — category က ဒီ formula ထဲမှာ ရှိရမည်")
 
 class TaskUpdate(BaseModel):
     title: str | None = None
