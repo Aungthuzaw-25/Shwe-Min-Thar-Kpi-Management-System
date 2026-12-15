@@ -567,6 +567,17 @@ def _category_deductions(categories):
 async def create_new_task(payload: TaskCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     """ 🌟 L2 များ ကိုယ်တိုင် Task ဖန်တီးသော Endpoint (Due Date / Late Penalty မလိုပါ) """
     enforce_permission(current_user, "tasks.create")
+    if (
+        current_user.role.name == SUPER_ADMIN_ROLE_NAME
+        and payload.owner_id is not None
+        and str(payload.owner_id) != str(current_user.id)
+    ):
+        # Zenn's decision (2026-12-02): Super Admins are out of task
+        # assignment completely. Creating their OWN task stays allowed.
+        raise HTTPException(
+            status_code=403,
+            detail="Super Admins cannot assign tasks.",
+        )
     try:
         ud_stmt = select(UserDepartment).where(UserDepartment.user_id == current_user.id)
         ud = (await db.execute(ud_stmt)).scalars().first()
@@ -634,7 +645,15 @@ async def create_new_task(payload: TaskCreate, db: AsyncSession = Depends(get_db
 
 
 async def _assert_bulk_task_creator(db: AsyncSession, current_user: User) -> None:
-    if current_user.role.name in [SUPER_ADMIN_ROLE_NAME, "Admin"]:
+    if current_user.role.name == SUPER_ADMIN_ROLE_NAME:
+        # Zenn's decision (2026-12-02): Super Admins are out of task
+        # assignment completely — explicit deny, even with L0/L1
+        # department membership. Admins and L0/L1 managers unchanged.
+        raise HTTPException(
+            status_code=403,
+            detail="Super Admins cannot assign tasks.",
+        )
+    if current_user.role.name == "Admin":
         return
     ud_stmt = select(UserDepartment).where(UserDepartment.user_id == current_user.id)
     ud = (await db.execute(ud_stmt)).scalars().first()

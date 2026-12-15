@@ -2,7 +2,6 @@ const API_BASE = "/api/v1/kpi";
     const DEPARTMENTS_API = "/api/v1/departments";
     let categoryIndex = 0;
     let deductionIndex = 0;
-    let assignmentUsers = [];
 
     // 🌟 SECURITY FIX: Global HTML Escape Function
     function escapeHTML(str) {
@@ -64,7 +63,6 @@ const API_BASE = "/api/v1/kpi";
         initializeFormulaCardActions();
         fetchDepartments();
         loadDepartmentKPIs().then(() => openFormulaFromQuery());
-        loadAssignmentOptions();
 
         // Subpage views, not tabs: one view per URL. Mirrors the Users
         // subpages pattern: ?view= is canonical, legacy ?tab= maps to
@@ -147,58 +145,6 @@ const API_BASE = "/api/v1/kpi";
         document.getElementById("fDepartment")?.addEventListener("change", async function() {
             await loadPositionsForDepartment(this.value);
         });
-        document.getElementById("assignmentDepartment")?.addEventListener("change", async function() {
-            await loadAssignmentPositions(this.value);
-        });
-        document.getElementById("assignmentPosition")?.addEventListener("change", function() {
-            renderAssignmentUsers(this.value);
-        });
-
-        document.getElementById("assignmentUsers")?.addEventListener("change", async function() {
-            const selectedUsers = Array.from(this.selectedOptions).map(opt => opt.value);
-            const selectedRecords = assignmentUsers.filter((user) => selectedUsers.includes(String(user.id)));
-            const avatarContainer = document.getElementById("assignmentUserAvatars");
-            if (avatarContainer) avatarContainer.innerHTML = selectedRecords
-                .map((user) => window.kpiAvatarMarkup(user, 24)).join("");
-            const categorySelect = document.getElementById("assignmentCategory");
-            if (!categorySelect) return;
-
-            if (selectedUsers.length === 0) {
-                categorySelect.innerHTML = '<option value="">-- Select Employee First --</option>';
-                return;
-            }
-
-            categorySelect.innerHTML = '<option value="">Loading categories...</option>';
-
-            try {
-                const responses = await Promise.all(selectedUsers.map(userId =>
-                    fetch(`/api/v1/tasks/categories/for-user/${encodeURIComponent(userId)}`)
-                ));
-                if (responses.some(response => response.status === 401)) {
-                    window.location.href = '/auth/login';
-                    return;
-                }
-                if (responses.some(response => !response.ok)) {
-                    throw new Error(`Category lookup failed with status ${responses.find(response => !response.ok).status}.`);
-                }
-                const categoryResults = await Promise.all(responses.map(response => response.json()));
-                const commonCategories = categoryResults.slice(1).reduce(
-                    (categories, result) => categories.filter(category => result.categories.includes(category)),
-                    categoryResults[0].categories
-                );
-                categorySelect.innerHTML = commonCategories.length
-                    ? '<option value="">-- Select Category --</option>' + commonCategories.map(category =>
-                        `<option value="${escapeHTML(category)}">${escapeHTML(category)}</option>`
-                    ).join("")
-                    : '<option value="">No shared categories for selected employees</option>';
-            } catch (error) {
-                console.error("Failed to load task categories:", error);
-                categorySelect.innerHTML = '<option value="">Error loading categories</option>';
-                showToast(window.displayErrorText ? window.displayErrorText(error) : "Failed to load task categories for the selected employees.", "error");
-            }
-        });
-
-        document.getElementById("assignmentForm")?.addEventListener("submit", submitAssignment);
     }
 
     function initializeFormulaCardActions() {
@@ -273,14 +219,13 @@ const API_BASE = "/api/v1/kpi";
         formulas: { title: 'Formula Workflow', subtitle: 'Formulas and their categories, weights, and deduction rules.', panel: 'formulas-tab' },
         records: { title: 'Employee KPI Records · Manage', subtitle: 'Current-cycle KPI records, scores, and grades.', panel: 'records-tab' },
         settings: { title: 'Role Tracking', subtitle: 'KPI generation switches per role level and department.', panel: 'settings-tab' },
-        assignments: { title: 'Assign Tasks', subtitle: 'Assign a task in an employee\'s approved KPI category.', panel: 'assignments-tab' },
     };
     function resolveKpiView() {
         const params = new URLSearchParams(window.location.search);
         const view = params.get('view');
-        if (view === 'formulas' || view === 'records' || view === 'settings' || view === 'assignments') return view;
+        if (view === 'formulas' || view === 'records' || view === 'settings') return view;
         const tab = params.get('tab');
-        if (tab === 'formulas' || tab === 'records' || tab === 'settings' || tab === 'assignments') return tab;
+        if (tab === 'formulas' || tab === 'records' || tab === 'settings') return tab;
         return KPI_DEFAULT_VIEW;
     }
     function canonicalizeKpiViewUrl(view) {
@@ -333,149 +278,10 @@ const API_BASE = "/api/v1/kpi";
             row.classList.toggle('sidebar-submenu__row--active', row.getAttribute('href') === '/superadmin/kpi?view=' + view);
         });
         // Per-view loaders only: records and settings load on their view
-        // (as tab clicks used to trigger them). Assignments data already
-        // loads in init, and formulas cards load in init too — the same
-        // loads the tabbed page always ran, into their own panels.
+        // (as tab clicks used to trigger them). Formulas cards load in
+        // init — the same load the tabbed page always ran, into its panel.
         if (view === 'records') loadEmployeeRecords();
         if (view === 'settings') loadDepartmentSettings();
-    }
-
-    async function loadAssignmentOptions() {
-        try {
-            const [deptRes, userRes] = await Promise.all([
-                fetch(`${DEPARTMENTS_API}?is_active=true`),
-                fetch('/api/v1/users/?limit=500')
-            ]);
-            if ([deptRes, userRes].some(res => res.status === 401 || res.status === 403)) {
-                window.location.href = '/auth/login';
-                return;
-            }
-            if (![deptRes, userRes].every(res => res.ok)) {
-                const failed = [deptRes, userRes].find(res => !res.ok);
-                throw new Error(await window.readServerError(failed));
-            }
-
-            const [departments, users] = await Promise.all([deptRes.json(), userRes.json()]);
-            const departmentSelect = document.getElementById("assignmentDepartment");
-            if (departmentSelect) {
-                departmentSelect.innerHTML = '<option value="">-- Select Department --</option>' +
-                    departments.map(dept => `<option value="${escapeHTML(dept.id)}">${escapeHTML(dept.name)}</option>`).join("");
-            }
-
-            assignmentUsers = users.filter(user => !user.is_deleted && user.is_active);
-        } catch (error) {
-            console.error("Assignment options failed:", error);
-            showToast(window.displayErrorText ? window.displayErrorText(error) : "Failed to load task assignment options.", "error");
-        }
-    }
-
-    async function loadAssignmentPositions(departmentId) {
-        const positionSelect = document.getElementById("assignmentPosition");
-        positionSelect.innerHTML = '<option value="">-- Select Position --</option>';
-        document.getElementById("assignmentUsers").innerHTML = '<option value="">Select a position first</option>';
-        if (!departmentId) return;
-        try {
-            const response = await fetch(`/api/v1/positions/department/${departmentId}`);
-            if (response.status === 401 || response.status === 403) {
-                window.location.href = '/auth/login';
-                return;
-            }
-            if (!response.ok) throw new Error(await window.readServerError(response));
-            const positions = await response.json();
-            positionSelect.innerHTML += positions.map(position =>
-                `<option value="${escapeHTML(position.id)}">${escapeHTML(position.name)}</option>`
-            ).join("");
-        } catch (error) {
-            console.error("Assignment positions failed:", error);
-            showToast(window.displayErrorText ? window.displayErrorText(error) : "Failed to load positions.", "error");
-        }
-    }
-
-    function renderAssignmentUsers(positionId) {
-        const departmentId = document.getElementById("assignmentDepartment").value;
-        const usersSelect = document.getElementById("assignmentUsers");
-        const users = assignmentUsers.filter(user => {
-            const inDepartment = (user.departments || []).some(department => String(department.id) === String(departmentId));
-            const userPositionId = user.position?.id || user.position_id;
-            return inDepartment && String(userPositionId) === String(positionId);
-        });
-        usersSelect.innerHTML = users.length
-            ? users.map(user => `<option value="${escapeHTML(user.id)}">${escapeHTML(`${user.first_name || ""} ${user.last_name || ""}`.trim())} - ${escapeHTML(user.email)}</option>`).join("")
-            : '<option value="">No employees match this department and position</option>';
-    }
-
-    async function submitAssignment(event) {
-        event.preventDefault();
-        const departmentId = document.getElementById("assignmentDepartment").value;
-        const positionId = document.getElementById("assignmentPosition").value;
-        const category = document.getElementById("assignmentCategory").value;
-        const title = document.getElementById("assignmentTitle").value.trim();
-        const dueDate = document.getElementById("assignmentDueDate").value;
-        const gracePeriod = Number(document.getElementById("assignmentGracePeriod").value);
-
-        const userIds = Array.from(document.getElementById("assignmentUsers").selectedOptions)
-            .map(option => option.value)
-            .filter(Boolean);
-
-        if (!departmentId || !positionId || !category || !title || !dueDate || !userIds.length ||
-            !Number.isInteger(gracePeriod) || gracePeriod < 0) {
-            showToast("Please fill all required fields and select at least one employee.", "error");
-            return;
-        }
-
-        const button = document.getElementById("assignmentSubmit");
-        button.disabled = true;
-        button.textContent = "Assigning...";
-
-        try {
-            const csrfCookie = document.cookie.split("; ")
-                .find(cookie => cookie.startsWith("csrf_token="));
-            const csrfToken = csrfCookie ? decodeURIComponent(csrfCookie.slice("csrf_token=".length)) : "";
-            if (!csrfToken) {
-                throw new Error("Security token is unavailable. Reload this page and try again.");
-            }
-
-            const response = await fetch("/api/v1/tasks/bulk-create", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-Token": csrfToken
-                },
-                body: JSON.stringify({
-                    category,
-                    tasks: userIds.map(userId => ({
-                        title,
-                        owner_id: userId,
-                        due_date: new Date(dueDate).toISOString(),
-                        grace_period_days: gracePeriod
-                    }))
-                })
-            });
-
-            if (response.status === 401) {
-                window.location.href = '/auth/login';
-                return;
-            }
-
-            if (!response.ok) {
-                const errorBody = await response.json().catch(() => null);
-                const detail = errorBody?.detail;
-                throw new Error(typeof detail === "string" ? detail : `Task assignment failed with status ${response.status}.`);
-            }
-
-            const createdTasks = await response.json();
-            showToast(`${createdTasks.length} task${createdTasks.length === 1 ? "" : "s"} assigned successfully.`, "success");
-            document.getElementById("assignmentForm").reset();
-            document.getElementById("assignmentPosition").innerHTML = '<option value="">-- Select Position --</option>';
-            document.getElementById("assignmentUsers").innerHTML = '<option value="">Select a department and position first</option>';
-            document.getElementById("assignmentCategory").innerHTML = '<option value="">-- Select Employee First --</option>';
-        } catch (error) {
-            console.error("Task assignment failed:", error);
-            showToast(error.message || "Failed to assign Tasks.", "error");
-        } finally {
-            button.disabled = false;
-            button.textContent = "Assign Task";
-        }
     }
 
     async function fetchDepartments() {
@@ -1940,19 +1746,15 @@ const API_BASE = "/api/v1/kpi";
         handleMetricTypeChange,
         inferTargetDirection,
         isSystemTimelinessCategoryName,
-        loadAssignmentOptions,
-        loadAssignmentPositions,
         loadDepartmentKPIs,
         loadDepartmentSettings,
         loadEmployeeRecords,
         loadPositionsForDepartment,
         openFormulasModal,
         openIntervention,
-        renderAssignmentUsers,
         saveDeptLevelSettings,
         saveFormula,
         showToast,
-        submitAssignment,
         submitIntervention,
         updateTotalWeightIndicator,
         workflowAction
