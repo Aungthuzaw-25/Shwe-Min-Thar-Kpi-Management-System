@@ -8,6 +8,7 @@ from uuid import UUID
 from zipfile import BadZipFile, ZipFile
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -35,6 +36,11 @@ from app.modules.notifications.repo import create_notification
 from app.modules.tasks import repo as task_repo
 from app.modules.tasks import service as task_service
 from app.modules.tasks import workflow_repo
+from app.modules.tasks.evidence_image import (
+    EVIDENCE_IMAGE_MEDIA_TYPE,
+    EVIDENCE_IMAGE_MIME_TYPES,
+    normalize_evidence_image,
+)
 from app.modules.tasks.models.approval_queue import ApprovalQueue
 from app.modules.tasks.models.submission_batch import SubmissionBatch
 from app.modules.tasks.models.task import Task, TaskStatus
@@ -1182,13 +1188,37 @@ async def upload_task_evidence(task_id: UUID, file: UploadFile = File(...), db: 
         if ext not in ALLOWED_EXTENSIONS:
             raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Unsupported file extension. Upload blocked for security reasons.")
 
-        file_hash = hashlib.sha256(content).hexdigest()
-        await file.seek(0)
-        
+        # 4. Image compression (NEW uploads only — stored files are never
+        # re-encoded). JPEG/PNG evidence is re-encoded as WebP q85, capped
+        # at 1920px on the longest side, exactly like avatars/logos: the
+        # re-encode strips EXIF metadata and hidden payloads, and the
+        # stored file is much smaller. The 10 MB cap above already ran on
+        # the ORIGINAL upload; non-images pass through byte-identical.
+        # A Pillow decode failure is a 400 (same as the avatar/logo
+        # routes); the 415s above are unchanged.
+        stored_content = content
+        stored_mime_type = mime_type
+        stored_filename = file.filename
+        if mime_type in EVIDENCE_IMAGE_MIME_TYPES:
+            try:
+                stored_content = await run_in_threadpool(
+                    normalize_evidence_image, content
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from None
+            stored_mime_type = EVIDENCE_IMAGE_MEDIA_TYPE
+            stored_filename = f"{os.path.splitext(file.filename)[0]}.webp"
+
+        # The hash covers the STORED bytes, so it stays a true integrity
+        # checksum of the evidence file (for non-images it is identical
+        # to before). The displayed file_name keeps the ORIGINAL name.
+        file_hash = hashlib.sha256(stored_content).hexdigest()
+
+        stored_file = UploadFile(filename=stored_filename, file=BytesIO(stored_content))
         object_name = await storage_service.upload_file(
-            file,
+            stored_file,
             folder=f"task_evidence/task_{task_id}",
-            content_type=mime_type,
+            content_type=stored_mime_type,
         )
         evidence_data = {
             "task_id": task.id,
