@@ -287,10 +287,17 @@
             <form id="assignTaskForm" class="space-y-4 sm:space-y-5">
                 <div>
                     <label for="assigneeUser" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Assignee (Subordinate) <span class="text-red-500">*</span></label>
-                    <select id="assigneeUser" onchange="loadCategoriesForReceiver(this.value)" required class="w-full bg-white border border-slate-300 p-2.5 sm:p-3.5 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none shadow-sm cursor-pointer appearance-none">
+                    <select id="assigneeUser" onchange="loadFormulasForReceiver(this)" required class="w-full bg-white border border-slate-300 p-2.5 sm:p-3.5 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none shadow-sm cursor-pointer appearance-none">
                         <option value="">-- Select Subordinate --</option>
                     </select>
                     <div id="assigneeUserAvatar" class="flex items-center gap-2 mt-2" aria-live="polite"></div>
+                </div>
+                <div>
+                    <label for="assignTaskFormula" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Formula <span class="text-red-500">*</span></label>
+                    <select id="assignTaskFormula" onchange="loadCategoriesForFormula(this)" required disabled class="w-full bg-slate-100 border border-slate-300 p-2.5 sm:p-3.5 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none shadow-sm cursor-not-allowed appearance-none">
+                        <option value="">-- Select Assignee First --</option>
+                    </select>
+                    <p id="assignTaskFormulaHint" class="hidden mt-1.5 text-[11px] sm:text-xs font-medium text-slate-500"></p>
                 </div>
                 <div>
                     <label for="assignTaskTitle" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Task Title <span class="text-red-500">*</span></label>
@@ -500,6 +507,10 @@
     const currentUserLevel = "{{ user_level }}";
     let myTasksList = [];
     let taskAssignees = [];
+    // The assignee's ACTIVE formulas from GET /api/v1/tasks/formulas/for-user/{id}
+    // (newest effective_month first). Categories always come from ONE
+    // chosen formula here — never the merged union the self-task modal uses.
+    let assignTaskFormulas = [];
     let selectedFiles = []; 
     let selectedResubmitFiles = []; 
 
@@ -730,32 +741,82 @@
         }
     }
 
-    async function loadCategoriesForReceiver(userId) {
-        const catSelect = document.getElementById("assignTaskCategory");
-        if (!userId) {
-            catSelect.disabled = true;
-            catSelect.classList.add("bg-slate-100", "cursor-not-allowed");
-            catSelect.classList.remove("bg-white", "cursor-pointer");
-            catSelect.innerHTML = '<option value="">-- Select Assignee First --</option>';
-            return;
-        }
-        catSelect.disabled = false;
-        catSelect.classList.remove("bg-slate-100", "cursor-not-allowed");
-        catSelect.classList.add("bg-white", "cursor-pointer");
-        catSelect.innerHTML = '<option value="">Loading categories...</option>';
+    function lockSelect(select, placeholder) {
+        select.disabled = true;
+        select.classList.add("bg-slate-100", "cursor-not-allowed");
+        select.classList.remove("bg-white", "cursor-pointer");
+        select.innerHTML = `<option value="">${placeholder}</option>`;
+    }
+
+    function unlockSelect(select) {
+        select.disabled = false;
+        select.classList.remove("bg-slate-100", "cursor-not-allowed");
+        select.classList.add("bg-white", "cursor-pointer");
+    }
+
+    function resetAssignFormulaAndCategory() {
+        assignTaskFormulas = [];
+        const formulaSelect = document.getElementById("assignTaskFormula");
+        const hint = document.getElementById("assignTaskFormulaHint");
+        lockSelect(formulaSelect, "-- Select Assignee First --");
+        hint.textContent = "";
+        hint.classList.add("hidden");
+        lockSelect(document.getElementById("assignTaskCategory"), "-- Select Assignee First --");
+    }
+
+    async function loadFormulasForReceiver(assigneeEl) {
+        // CSP-safe: the bridge only passes `this` (the element), never
+        // `this.value` — read the value here. A plain string still works.
+        const userId = typeof assigneeEl === "string" ? assigneeEl : (assigneeEl ? assigneeEl.value : "");
+        const formulaSelect = document.getElementById("assignTaskFormula");
+        const hint = document.getElementById("assignTaskFormulaHint");
+        resetAssignFormulaAndCategory();
+        if (!userId) return;
+        formulaSelect.innerHTML = '<option value="">Loading formulas...</option>';
         try {
-            const res = await fetch(`/api/v1/tasks/categories/for-user/${userId}`);
+            const res = await fetch(`/api/v1/tasks/formulas/for-user/${userId}`);
             if (res.ok) {
                 const payload = await res.json();
-                const categories = payload.categories || [];
-                catSelect.innerHTML = '<option value="">-- Select Category --</option>';
-                categories.forEach(category => catSelect.innerHTML += `<option value="${escapeHTML(category)}">${escapeHTML(category)}</option>`);
+                assignTaskFormulas = payload.formulas || [];
+                // A category only ever comes from ONE chosen formula.
+                lockSelect(document.getElementById("assignTaskCategory"), "-- Select Formula First --");
+                if (!assignTaskFormulas.length) {
+                    formulaSelect.innerHTML = '<option value="">No active formula</option>';
+                    hint.textContent = "This subordinate has no active formula yet — pick another subordinate.";
+                    hint.classList.remove("hidden");
+                    return;
+                }
+                unlockSelect(formulaSelect);
+                formulaSelect.innerHTML = '<option value="">-- Select Formula --</option>';
+                assignTaskFormulas.forEach(formula => {
+                    const label = `${formula.name} · v${formula.version}` + (formula.effective_month ? ` (${formula.effective_month})` : "");
+                    formulaSelect.innerHTML += `<option value="${escapeHTML(formula.formula_id)}">${escapeHTML(label)}</option>`;
+                });
+                if (assignTaskFormulas.length === 1) {
+                    formulaSelect.value = assignTaskFormulas[0].formula_id;
+                    loadCategoriesForFormula(formulaSelect);
+                }
             } else {
-                catSelect.innerHTML = '<option value="">' + escapeHTML(await window.readServerError(res)) + '</option>';
+                formulaSelect.innerHTML = '<option value="">' + escapeHTML(await window.readServerError(res)) + '</option>';
             }
         } catch(e) {
-            catSelect.innerHTML = '<option value="">' + escapeHTML(window.displayErrorText ? window.displayErrorText(e) : "Error Loading Categories") + '</option>';
+            formulaSelect.innerHTML = '<option value="">' + escapeHTML(window.displayErrorText ? window.displayErrorText(e) : "Error Loading Formulas") + '</option>';
         }
+    }
+
+    function loadCategoriesForFormula(formulaEl) {
+        // CSP-safe: the bridge only passes `this` (the element), never
+        // `this.value` — read the value here. A plain string still works.
+        const formulaId = typeof formulaEl === "string" ? formulaEl : (formulaEl ? formulaEl.value : "");
+        const formula = assignTaskFormulas.find(f => String(f.formula_id) === String(formulaId));
+        const catSelect = document.getElementById("assignTaskCategory");
+        if (!formula) {
+            lockSelect(catSelect, "-- Select Formula First --");
+            return;
+        }
+        unlockSelect(catSelect);
+        catSelect.innerHTML = '<option value="">-- Select Category --</option>';
+        (formula.categories || []).forEach(category => catSelect.innerHTML += `<option value="${escapeHTML(category)}">${escapeHTML(category)}</option>`);
     }
 
     function openSelfTaskModal() { 
@@ -777,10 +838,7 @@
         document.getElementById("assignTaskForm").reset();
         document.getElementById("assigneeUser").innerHTML = '<option value="">-- Select Subordinate --</option>';
         loadTaskAssignees();
-        document.getElementById("assignTaskCategory").innerHTML = '<option value="">-- Select Assignee First --</option>';
-        document.getElementById("assignTaskCategory").disabled = true;
-        document.getElementById("assignTaskCategory").classList.add("bg-slate-100", "cursor-not-allowed");
-        document.getElementById("assignTaskCategory").classList.remove("bg-white", "cursor-pointer");
+        resetAssignFormulaAndCategory();
         openModalAnimation("assignTaskModal", "assignTaskContent"); 
     }
     
@@ -822,12 +880,21 @@
 
     async function submitAssignedTask(e) {
         e.preventDefault();
+        // A category only counts when it came from the chosen formula.
+        const formulaId = document.getElementById("assignTaskFormula").value;
+        if (!formulaId) {
+            showToast(assignTaskFormulas.length === 0
+                ? "This subordinate has no active formula — pick another subordinate."
+                : "Select a formula for this subordinate first.", "error");
+            return;
+        }
         const btn = document.getElementById("assignTaskBtn");
         btn.disabled = true;
         btn.textContent = "Assigning...";
 
         const payload = {
             category: document.getElementById("assignTaskCategory").value,
+            formula_id: formulaId,
             tasks: [{
                 title: document.getElementById("assignTaskTitle").value.trim(),
                 owner_id: document.getElementById("assigneeUser").value,

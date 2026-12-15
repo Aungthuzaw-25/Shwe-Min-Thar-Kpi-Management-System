@@ -29,7 +29,11 @@ from app.core.idempotency import idempotency_guard
 from app.core.timezone import APPLICATION_TIMEZONE
 from app.database.connection import get_db
 from app.modules.departments.models import UserDepartment
-from app.modules.kpi.category_service import get_eligible_kpi_categories_for_user
+from app.modules.kpi.category_service import (
+    _formula_categories,
+    get_eligible_kpi_categories_for_user,
+    get_eligible_kpi_formulas_for_user,
+)
 from app.modules.kpi.engine import trigger_kpi_recalculation
 from app.modules.kpi.models import KPIFormula
 from app.modules.notifications.repo import create_notification
@@ -284,7 +288,7 @@ async def _get_user_allowed_categories(db: AsyncSession, user_id: UUID):
     return await get_eligible_kpi_categories_for_user(db, user_id)
 
 
-async def _validate_assigned_task_payload(db: AsyncSession, current_user: User, assignee_id: UUID, category: str, due_date, grace_period_days: int):
+async def _validate_assigned_task_payload(db: AsyncSession, current_user: User, assignee_id: UUID, category: str, due_date, grace_period_days: int, formula_id: UUID | None = None):
     if not assignee_id:
         raise HTTPException(status_code=400, detail="Assigned task အတွက် Task Receiver မဖြစ်မနေ ရွေးရမည်။")
     if not due_date:
@@ -317,6 +321,19 @@ async def _validate_assigned_task_payload(db: AsyncSession, current_user: User, 
     }
     if current_level not in allowed_hierarchy or target_level not in allowed_hierarchy[current_level]:
         raise HTTPException(status_code=403, detail="This assignment is outside the allowed reporting hierarchy.")
+
+    if formula_id is not None:
+        # The assigner picked ONE formula first: the category must belong
+        # to THAT formula, not merely to the merged set of all the
+        # assignee's active formulas (otherwise the picker is bypassable).
+        formula = await db.get(KPIFormula, formula_id)
+        if not formula:
+            raise HTTPException(status_code=404, detail="Selected formula was not found.")
+        eligible_formulas = await get_eligible_kpi_formulas_for_user(db, assignee_id)
+        if formula.id not in {eligible.id for eligible in eligible_formulas}:
+            raise HTTPException(status_code=403, detail="Selected formula is not available for the chosen assignee.")
+        if category not in _formula_categories(formula):
+            raise HTTPException(status_code=403, detail=f"Selected category '{category}' does not belong to the chosen formula.")
 
     allowed_categories = await get_eligible_kpi_categories_for_user(db, assignee_id)
     if category not in allowed_categories:
@@ -373,6 +390,69 @@ async def get_task_categories_for_user(
             raise HTTPException(status_code=403, detail="This assignment is outside the allowed reporting hierarchy.")
 
     return {"categories": sorted(await get_eligible_kpi_categories_for_user(db, user_id))}
+
+
+@router.get('/formulas/for-user/{user_id}', tags=["Tasks"], responses={403: {"description": "Forbidden"}, 404: {"description": "Not Found"}})
+async def get_task_formulas_for_user(
+    user_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return the assignee's ACTIVE formulas, each with its own categories.
+
+    Activation does NOT auto-archive the old formula, so several ACTIVE
+    formulas can match one assignee. The assign-task modal picks ONE
+    formula first and shows only that formula's categories — this endpoint
+    returns the split (never the merged union ``categories/for-user``
+    returns, which the self-task modal keeps using). Same hierarchy gates
+    as ``categories/for-user``: same department only, L0->L1/L2, L1->L2,
+    skipped for Super Admin / HR (GLOBAL_SCOPE_ROLES) as today.
+    Newest effective_month first, so the current formula is on top;
+    a formula without an effective month sorts last. Ties break on
+    version desc, then name, so the order is deterministic.
+    """
+    assignee_stmt = select(User).where(User.id == user_id, User.is_active == True)
+    assignee = (await db.execute(assignee_stmt)).scalars().first()
+    if not assignee:
+        raise HTTPException(status_code=404, detail="Selected assignee was not found or is inactive.")
+
+    # Same reporting hierarchy as categories/for-user.
+    current_ud = (await db.execute(
+        select(UserDepartment).where(UserDepartment.user_id == current_user.id)
+    )).scalars().first()
+    assignee_ud = (await db.execute(
+        select(UserDepartment).where(UserDepartment.user_id == user_id)
+    )).scalars().first()
+    if not current_ud or not assignee_ud:
+        raise HTTPException(status_code=403, detail="Department configuration error.")
+    if current_ud.department_id != assignee_ud.department_id:
+        raise HTTPException(status_code=403, detail="Cross-department task assignment is not allowed.")
+
+    current_level = str(current_ud.user_level).upper().replace(LEVEL_PREFIX, "")
+    target_level = str(assignee_ud.user_level).upper().replace(LEVEL_PREFIX, "")
+    allowed_hierarchy = {"L0": {"L1", "L2"}, "L1": {"L2"}, "L2": set()}
+    if current_user.role and current_user.role.name not in GLOBAL_SCOPE_ROLES:
+        if target_level not in allowed_hierarchy.get(current_level, set()):
+            raise HTTPException(status_code=403, detail="This assignment is outside the allowed reporting hierarchy.")
+
+    formulas = await get_eligible_kpi_formulas_for_user(db, user_id)
+    formulas.sort(
+        key=lambda f: (f.effective_month or "", f.version, f.name),
+        reverse=True,
+    )
+    return {
+        "formulas": [
+            {
+                "formula_id": str(formula.id),
+                "name": formula.name,
+                "version": formula.version,
+                "effective_month": formula.effective_month,
+                "categories": sorted(_formula_categories(formula)),
+            }
+            for formula in formulas
+        ]
+    }
+
 
 @router.get('/batch/{batch_id}/deductions', tags=["Tasks"], responses={403: {"description": "Forbidden"}, 404: {"description": "Not Found"}})
 async def get_batch_deductions(
@@ -503,6 +583,7 @@ async def create_new_task(payload: TaskCreate, db: AsyncSession = Depends(get_db
                 category=payload.category,
                 due_date=payload.due_date,
                 grace_period_days=payload.grace_period_days or 0,
+                formula_id=payload.formula_id,
             )
         valid_categories = await get_eligible_kpi_categories_for_user(db, target_user_id)
         valid_categories = {
@@ -513,7 +594,9 @@ async def create_new_task(payload: TaskCreate, db: AsyncSession = Depends(get_db
         if payload.category not in valid_categories:
             raise HTTPException(status_code=403, detail=f"Security Violation: Category '{payload.category}' is not assigned to your specific Position & Level.")
 
-        task_data = payload.model_dump(exclude_unset=True)
+        # formula_id is validation-only (which formula the category came
+        # from); the Task row has no such column.
+        task_data = payload.model_dump(exclude_unset=True, exclude={"formula_id"})
         task_data['assigner_id'] = current_user.id
         task_data['owner_id'] = target_user_id
         task_data['status'] = TaskStatus.DRAFT
@@ -582,6 +665,7 @@ async def _create_bulk_task_item(
             category=payload.category,
             due_date=task_data.get("due_date"),
             grace_period_days=task_data.get("grace_period_days", 0),
+            formula_id=payload.formula_id,
         )
         if task_data.get("due_date") is None:
             raise HTTPException(
@@ -1360,7 +1444,9 @@ async def resubmit_task(task_id: UUID, payload: TaskCreate, db: AsyncSession = D
         raise HTTPException(status_code=409, detail="Only rejected tasks can be resubmitted.")
         
     try:
-        task_data = payload.model_dump(exclude_unset=True)
+        # formula_id is validation-only on TaskCreate; the Task row has
+        # no such column (same exclusion as create_new_task).
+        task_data = payload.model_dump(exclude_unset=True, exclude={"formula_id"})
         task_data['owner_id'] = old_task.owner_id
         
         current_version = old_task.version if old_task.version else 1

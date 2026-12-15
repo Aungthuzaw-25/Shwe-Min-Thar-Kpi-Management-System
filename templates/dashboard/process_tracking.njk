@@ -28,7 +28,7 @@
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
             <div class="flex bg-white border border-slate-200 rounded-xl p-1 shadow-sm w-full sm:w-auto">
                 <label for="scopeSelector" class="sr-only">Tracking scope</label>
-                <select id="scopeSelector" onchange="switchScope(this.value)" class="flex-1 sm:flex-none bg-transparent pl-3 pr-8 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none cursor-pointer border-r border-slate-100">
+                <select id="scopeSelector" onchange="switchScope(this)" class="flex-1 sm:flex-none bg-transparent pl-3 pr-8 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none cursor-pointer border-r border-slate-100">
                     <option value="department">By Department</option>
                     <option value="user">By User</option>
                 </select>
@@ -218,12 +218,16 @@
     }
 
     async function switchScope(scope) {
-        currentScope = scope;
+        // The CSP bridge only passes `this` (the element), never
+        // `this.value` — read the value here. The init call still
+        // passes the plain string 'department'.
+        const scopeValue = typeof scope === "string" ? scope : (scope ? scope.value : "");
+        currentScope = scopeValue;
         const dropdown = document.getElementById("realTargetDropdown");
         dropdown.innerHTML = `<option value="">-- Loading targets --</option>`;
 
         try {
-            if (scope === 'department') {
+            if (scopeValue === 'department') {
                 const res = await fetch("/api/v1/departments/");
                 // 🛡️ Security Guard: Auto redirect on session expire
                 if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
