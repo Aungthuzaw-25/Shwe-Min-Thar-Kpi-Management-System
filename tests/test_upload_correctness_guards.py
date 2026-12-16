@@ -46,6 +46,7 @@ from app.models.system import SystemSetting
 from app.modules.tasks.models.task import Task
 from app.modules.tasks.models.task_review import TaskReview
 from app.modules.users.models import Permission, Position, Role, RolePermission, User
+from app.models.user_employment_history import UserEmploymentHistory
 
 TABLES = [
     Department.__table__,
@@ -67,6 +68,7 @@ TABLES = [
     RolePermission.__table__,
     SystemSetting.__table__,
     Target.__table__,
+    UserEmploymentHistory.__table__,
 ]
 
 HEADERS = [
