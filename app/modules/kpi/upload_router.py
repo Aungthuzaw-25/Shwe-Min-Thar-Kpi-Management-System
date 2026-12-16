@@ -48,6 +48,7 @@ from app.modules.kpi.engine import (
     KPICalculationEngine,
     any_formula_applies_to_period,
 )
+from app.modules.kpi.engine_helpers import load_month_targets, standardize_key
 from app.modules.kpi.models import (
     KPIFormula,
     KPIPeriod,
@@ -63,6 +64,7 @@ from app.modules.kpi.period_ranges import (
 )
 from app.modules.kpi.template_style import style_template_workbook
 from app.modules.system.kpi_settings import get_kpi_allow_custom_period_upload
+from app.modules.targets.models import MetricType
 from app.modules.kpi.upload_contract import (
     EMPLOYEE_HEADERS,
     HeaderContract,
@@ -386,6 +388,7 @@ def _read_upload_metrics(
     header_indexes: dict[str, int],
     metric_by_key: dict[str, MetricHeader],
     applicable_keys: frozenset[str],
+    negative_allowed_keys: frozenset[str] = frozenset(),
 ) -> tuple[dict[str, float], list[str]]:
     task_data: dict[str, float] = {}
     errors: list[str] = []
@@ -405,6 +408,16 @@ def _read_upload_metrics(
             errors.append(
                 f"Row {row_number} — Email '{email}', {field.label}: "
                 f"must be a finite number (received {safe_value})."
+            )
+            continue
+        if number < 0 and key not in negative_allowed_keys:
+            # Counts and percentages cannot be negative (deduction
+            # counts included). Currency actuals may be — the caller
+            # passes those keys in negative_allowed_keys. No upper
+            # cap: TARGET over-achievement is legitimate.
+            errors.append(
+                f"Row {row_number} — Email '{email}', {field.label}: "
+                f"must not be negative (received {number:g})."
             )
             continue
         task_data[key] = number
@@ -448,6 +461,126 @@ async def _load_upload_formula_context(db, users, period):
     return formulas_by_user, contracts_by_user, contract
 
 
+def _formula_target_categories(formula) -> list[str]:
+    """TARGET category display names of a formula, deduped."""
+    names: list[str] = []
+    seen: set[str] = set()
+    for category in getattr(formula, "categories", None) or []:
+        if not isinstance(category, dict):
+            continue
+        if str(category.get("evaluation_type", "DEDUCTION")).upper() != "TARGET":
+            continue
+        name = str(category.get("name") or "").strip()
+        key = standardize_key(name)
+        if name and key not in seen:
+            seen.add(key)
+            names.append(name)
+    return names
+
+
+async def _check_upload_targets(db, formulas, period):
+    """TARGET target-row guard (correctness first, block — never warn).
+
+    The engine scores a TARGET category 0.0 when no ACTIVE target row
+    matches (department+month, name match via standardize_key, a
+    department row beating a company-wide one). Uploading into that
+    state silently zeroes every employee, so a missing, duplicated,
+    or non-positive target blocks the upload with the category names
+    listed. Only formulas actually resolved for scoped employees are
+    checked, and only when a TARGET category exists at all.
+
+    Returns (errors, negative_allowed_by_formula): the second maps a
+    formula id to the metric keys whose actual may be negative
+    (CURRENCY targets only — counts/percentages may not).
+    """
+    formulas_with_targets = [
+        (formula, names)
+        for formula in {formula.id: formula for formula in formulas}.values()
+        if (names := _formula_target_categories(formula))
+    ]
+    if not formulas_with_targets:
+        return [], {}
+
+    # Same month derivation the engine scores with.
+    month = as_application_time(period.start_date).strftime("%Y-%m")
+    department_ids = {formula.department_id for formula, _ in formulas_with_targets}
+    targets_by_department = {
+        dept_id: [
+            target
+            for target in await load_month_targets(db, dept_id, month)
+            if not getattr(target, "is_deleted", False)
+            and getattr(
+                getattr(target, "status", None),
+                "value",
+                getattr(target, "status", None),
+            )
+            == "ACTIVE"
+        ]
+        for dept_id in department_ids
+    }
+    department_names = await _department_names_for_formulas(db, department_ids)
+
+    errors: list[str] = []
+    reported: set[tuple[Any, str]] = set()
+    negative_allowed_by_formula: dict[UUID, frozenset[str]] = {}
+    for formula, names in formulas_with_targets:
+        dept_id = formula.department_id
+        targets = targets_by_department[dept_id]
+        dept_label = department_names.get(dept_id) or "the department"
+        allowed: set[str] = set()
+        for name in names:
+            std_name = standardize_key(name)
+            dept_rows = [
+                target
+                for target in targets
+                if target.department_id == dept_id
+                and standardize_key(target.name) == std_name
+            ]
+            global_rows = [
+                target
+                for target in targets
+                if target.department_id is None
+                and standardize_key(target.name) == std_name
+            ]
+            # Engine precedence: a department row beats a company-wide
+            # one, so one of each is NOT a duplicate.
+            rows = dept_rows or global_rows
+            scope = "department" if dept_rows else "company-wide"
+            if not rows:
+                problem = (
+                    f"TARGET category '{name}' (department {dept_label}, "
+                    f"month {month}) has no active target row — create the "
+                    "target before uploading, or every employee scores 0 for it."
+                )
+            elif len(rows) > 1:
+                problem = (
+                    f"TARGET category '{name}' (department {dept_label}, "
+                    f"month {month}) has {len(rows)} active {scope} target "
+                    "rows — remove the duplicate so scoring is unambiguous."
+                )
+            elif not rows[0].target_value or rows[0].target_value <= 0:
+                problem = (
+                    f"TARGET category '{name}' (department {dept_label}, "
+                    f"month {month}) has a target value of 0 or less — set a "
+                    "positive target before uploading, or every employee "
+                    "scores 0 for it."
+                )
+            else:
+                problem = None
+                metric_type = getattr(
+                    getattr(rows[0], "metric_type", None),
+                    "value",
+                    getattr(rows[0], "metric_type", None),
+                )
+                if str(metric_type).upper() == MetricType.CURRENCY.value:
+                    allowed.add(normalize_header(name))
+            if problem and (dept_id, std_name) not in reported:
+                reported.add((dept_id, std_name))
+                errors.append(problem)
+        negative_allowed_by_formula[formula.id] = frozenset(allowed)
+    return errors, negative_allowed_by_formula
+
+
 async def _validate_period_upload_row(
     row_number,
     values,
@@ -459,6 +592,7 @@ async def _validate_period_upload_row(
     header_indexes,
     metric_by_key,
     contracts_by_user,
+    negative_allowed_by_formula=None,
 ):
     email_value = values[metadata_indexes["email"]]
     email = (
@@ -501,6 +635,7 @@ async def _validate_period_upload_row(
         header_indexes,
         metric_by_key,
         contracts_by_user[user.id],
+        (negative_allowed_by_formula or {}).get(formula.id, frozenset()),
     )
     if metric_errors:
         return None, metric_errors
@@ -531,6 +666,10 @@ async def _build_period_upload_rows(
     formulas_by_user, contracts_by_user, contract = await _load_upload_formula_context(
         db, users, period
     )
+    target_errors, negative_allowed_by_formula = await _check_upload_targets(
+        db, list(formulas_by_user.values()), period
+    )
+    errors.extend(target_errors)
 
     header_indexes, header_errors = _validate_headers(workbook.headers, contract)
     errors.extend(header_errors)
@@ -575,6 +714,7 @@ async def _build_period_upload_rows(
             header_indexes,
             metric_by_key,
             contracts_by_user,
+            negative_allowed_by_formula,
         )
         if isinstance(row_errors, list):
             errors.extend(row_errors)
@@ -764,6 +904,24 @@ async def export_kpi_template(
         worksheet = workbook.active
         worksheet.title = "KPI_Data"
         worksheet.append(contract.headers)
+        # Employees with a department in scope but no applicable
+        # formula are skipped from the template — report them below
+        # instead of silently continuing. Accounts with no department
+        # membership (e.g. a bare Super Admin) were never going to be
+        # scored, so they are not reported.
+        skipped_users = [
+            user
+            for user in users
+            if user.id not in formulas_by_user
+            and any(
+                not membership.is_deleted
+                and (
+                    department_ids is None
+                    or str(membership.department_id) in department_ids
+                )
+                for membership in (user.user_departments or [])
+            )
+        ]
         for user in users:
             if user.id not in formulas_by_user:
                 continue
@@ -772,6 +930,23 @@ async def export_kpi_template(
                 [safe_spreadsheet_value(metadata.get(header, None)) if header in EMPLOYEE_HEADERS else None
                  for header in contract.headers]
             )
+        if skipped_users:
+            # Never silently drop employees from the template: name
+            # them on a Warnings sheet (the parser reads KPI_Data by
+            # name, so round-trip is unaffected) and count them in a
+            # response header the UI can surface.
+            warnings_sheet = workbook.create_sheet("Warnings")
+            warnings_sheet.append(["Employees not included in this template"])
+            warnings_sheet.append([*EMPLOYEE_HEADERS, "Reason"])
+            for user in skipped_users:
+                metadata = _user_metadata(user, department_ids)
+                warnings_sheet.append(
+                    [
+                        safe_spreadsheet_value(metadata.get(header, None))
+                        for header in EMPLOYEE_HEADERS
+                    ]
+                    + ["No applicable KPI formula for the selected period."]
+                )
         style_template_workbook(workbook, worksheet, contract)
         output = io.BytesIO()
         workbook.save(output)
@@ -780,7 +955,8 @@ async def export_kpi_template(
         return StreamingResponse(
             output,
             headers={
-                "Content-Disposition": 'attachment; filename="KPI_Master_Template.xlsx"'
+                "Content-Disposition": 'attachment; filename="KPI_Master_Template.xlsx"',
+                "X-Skipped-Employees-Count": str(len(skipped_users)),
             },
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
