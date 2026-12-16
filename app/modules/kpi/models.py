@@ -241,6 +241,15 @@ class KPIRecord(BaseModel):
     # predates the feature or has no TARGET categories.
     exceeded_categories = Column(JSON, nullable=True)
 
+    # Per-category breakdown of the engine total, written at
+    # calculation time (see score_formula_categories_detailed).
+    # NULL = record predates the feature. One entry per formula
+    # category: {category, score, max_score, weight}; score is the
+    # engine's raw category score (0..max_score, before weighting)
+    # and weight the fraction applied in the total, so
+    # sum(score * weight) == weighted_score for a stored breakdown.
+    category_scores = Column(JSON, nullable=True)
+
     # Admin Overrides & Freezing
     is_frozen = Column(Boolean, default=False, index=True)
     is_overridden = Column(Boolean, default=False)

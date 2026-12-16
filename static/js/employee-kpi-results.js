@@ -289,6 +289,15 @@
         if (error.name !== 'AbortError') exceededHtml = '';
       }
       const history = renderEmployeeHistory(detail.history);
+      // ONE shared radar renderer (chart-theme.js): when the detail
+      // carries per-category scores, show the radar instead of the
+      // "unavailable" note; when it does not (overridden / old
+      // records), the note stays — the radar is never faked.
+      const theme = window.KpiChartTheme || null;
+      const radarHtml = theme ? theme.categoryRadarHtml(detail.category_scores) : '';
+      const categoryNote = radarHtml
+        ? ''
+        : `<p class="exec-detail-note">Category results unavailable: ${escapeHTML(detail.category_intelligence.reason)}</p>`;
       target.innerHTML = `<h3>${escapeHTML(detail.employee_name)} · ${escapeHTML(detail.period.label)}</h3>
         <dl class="exec-detail-grid">
           <div><dt>Department</dt><dd>${escapeHTML(detail.department_name || 'Unavailable')}</dd></div>
@@ -301,10 +310,14 @@
           <div><dt>Formula</dt><dd>${escapeHTML(detail.formula_name || 'Unavailable')}</dd></div>
         </dl>
         ${exceededHtml}
-        <p class="exec-detail-note">Category results unavailable: ${escapeHTML(detail.category_intelligence.reason)}</p>
+        ${radarHtml}
+        ${categoryNote}
         <p class="exec-detail-note">Target results unavailable: ${escapeHTML(detail.target_intelligence.reason)}</p>
         <h4>Persisted KPI history</h4>
         ${history}`;
+      if (radarHtml && theme) {
+        theme.renderRadar(document.getElementById('employeeCategoryRadar'), detail.category_scores);
+      }
     } catch (error) {
       if (error.name === 'AbortError') return;
       target.innerHTML = listEmpty(escapeHTML(displayErrorTextLocal(error)));

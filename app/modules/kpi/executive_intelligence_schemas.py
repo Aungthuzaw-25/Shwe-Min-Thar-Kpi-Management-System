@@ -150,6 +150,22 @@ class ExecutiveEmployeePage(BaseModel):
     limit: int
 
 
+class ExecutiveCategoryScore(BaseModel):
+    """One formula category's engine score for the detail period.
+
+    score is the engine's raw category score (0..max_score, before
+    weighting); weight is the fraction applied in the total, so
+    sum(score * weight) == weighted_score for a stored breakdown.
+    A category that genuinely scores 0 keeps its entry; a category
+    absent from the formula has no entry.
+    """
+
+    category: str
+    score: float
+    max_score: float
+    weight: float
+
+
 class ExecutiveEmployeeDetail(BaseModel):
     user_id: UUID
     employee_name: str
@@ -162,6 +178,7 @@ class ExecutiveEmployeeDetail(BaseModel):
     raw_score: float
     weighted_score: float
     formula_name: str | None
+    category_scores: list[ExecutiveCategoryScore] | None = None
     category_intelligence: ExecutiveUnavailableData
     target_intelligence: ExecutiveUnavailableData
     history: list[ExecutiveEmployeeHistoryPoint] = Field(default_factory=list)

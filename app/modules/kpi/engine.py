@@ -18,6 +18,7 @@ from app.modules.kpi.engine_helpers import (
     load_month_targets,
     missing_target_actuals,
     score_formula_categories,
+    score_formula_categories_detailed,
     standardize_key,
     target_category_exceedances,
 )
@@ -844,6 +845,30 @@ def formula_max_score(formula) -> float:
     )
 
 
+async def recompute_category_breakdown(
+    db, user, formula, period_start, period_end
+) -> list[dict]:
+    """Recompute per-category scores for a saved record's inputs.
+
+    Read-only: runs the same collection + scoring path the
+    calculation used, with no caller task_data (scheduler-style
+    calculations pass none, so those reproduce exactly). Records
+    calculated from an import carry workbook task_data that cannot be
+    recovered here, and inputs edited after calculation also move the
+    result — so a recomputed breakdown is best-effort, while a stored
+    breakdown is exact. Never writes.
+    """
+    counts, values = await _collect_deductions(
+        db, user, formula, period_start, period_end
+    )
+    merged_data = _merge_kpi_data(values, counts, {})
+    target_month_str = as_application_time(period_start).strftime("%Y-%m")
+    _total, entries = await score_formula_categories_detailed(
+        db, formula, formula.department_id, target_month_str, merged_data
+    )
+    return entries
+
+
 # ==============================================================================
 # 1. KPI Aggregation Engine 
 # ==============================================================================
@@ -1120,13 +1145,15 @@ class KPICalculationEngine:
                 targets = await load_month_targets(
                     db, formula.department_id, target_month_str
                 )
-            total_score = await score_formula_categories(
-                db,
-                formula,
-                formula.department_id,
-                target_month_str,
-                merged_data,
-                targets=targets,
+            total_score, category_breakdown = (
+                await score_formula_categories_detailed(
+                    db,
+                    formula,
+                    formula.department_id,
+                    target_month_str,
+                    merged_data,
+                    targets=targets,
+                )
             )
             weighted_max = formula_max_score(formula)
             percentage = 0.0 if weighted_max <= 0 else min(100.0, max(0.0, total_score / weighted_max * 100.0))
@@ -1152,6 +1179,10 @@ class KPICalculationEngine:
                     targets=targets,
                 )
                 saved_record.exceeded_categories = exceedances
+                # The breakdown IS the values this total was built
+                # from, so sum(score * weight) == weighted_score by
+                # construction for every newly calculated record.
+                saved_record.category_scores = category_breakdown
             if commit:
                 await db.commit()
             if saved_record is not None and user is not None:

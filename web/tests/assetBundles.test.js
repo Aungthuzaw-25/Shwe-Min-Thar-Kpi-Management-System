@@ -134,6 +134,7 @@ describe("layout stylesheet rendering (flag-off vs flag-on)", () => {
       "/static/css/base-tail.444455556666.css",
       "/static/css/fonts.777788889999.css",
       "/static/css/inter-fonts.css",
+      "/static/css/chart-theme.css",
     ]);
     expect(
       stylesheetHrefs(
@@ -171,6 +172,7 @@ describe("layout stylesheet rendering (flag-off vs flag-on)", () => {
       "/static/css/executive.111122223333.css",
       "/static/css/portal-tail.444455556666.css",
       "/static/css/inter-fonts.css",
+      "/static/css/chart-theme.css",
     ]);
   });
 
@@ -186,6 +188,6 @@ describe("layout stylesheet rendering (flag-off vs flag-on)", () => {
           context: { dashboard_variant: "executive" },
         }),
       ),
-    ).toEqual(BASE_FLAG_OFF);
+    ).toEqual([...BASE_FLAG_OFF, "/static/css/chart-theme.css"]);
   });
 });

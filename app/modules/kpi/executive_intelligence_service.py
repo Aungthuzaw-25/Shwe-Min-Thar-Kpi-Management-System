@@ -1,13 +1,17 @@
+import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.timezone import as_application_time
 from app.modules.departments.models import Department, UserDepartment
+from app.modules.kpi.engine import recompute_category_breakdown
 from app.modules.kpi.executive_intelligence_schemas import (
     ExecutiveAttentionArea,
+    ExecutiveCategoryScore,
     ExecutiveDepartment,
     ExecutiveEmployeeDetail,
     ExecutiveEmployeeHistoryPoint,
@@ -36,6 +40,8 @@ from app.modules.kpi.parallel import gather_on_sessions
 from app.modules.kpi.period_ranges import normalize_calendar_range
 from app.modules.users.avatar import avatar_color_index, avatar_initials, avatar_url
 from app.modules.users.models import Position, User
+
+logger = logging.getLogger(__name__)
 
 STATUS_ORDER = (
     KPIStatus.EXCELLENT,
@@ -1341,6 +1347,87 @@ async def build_executive_overview(
     )
 
 
+def _coerce_category_scores(raw) -> list[ExecutiveCategoryScore]:
+    """Coerce a stored/recomputed breakdown into response entries.
+
+    score/max_score round to 2dp like the detail's sibling fields;
+    weight stays exact (it is a multiplier, not a display number).
+    Malformed entries are skipped so one bad row never breaks the
+    whole detail response.
+    """
+    entries: list[ExecutiveCategoryScore] = []
+    if not isinstance(raw, list):
+        return entries
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            entries.append(
+                ExecutiveCategoryScore(
+                    category=str(item["category"]),
+                    score=round(float(item["score"]), 2),
+                    max_score=round(float(item["max_score"]), 2),
+                    weight=float(item["weight"]),
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+    return entries
+
+
+async def _resolve_category_scores(
+    db: AsyncSession, record_id: UUID
+) -> list[ExecutiveCategoryScore] | None:
+    """Breakdown for one saved record, read-only (never writes).
+
+    Stored breakdown first (exact: it IS the values the displayed
+    total was built from). Older records without one fall back to a
+    live engine recompute over the record's own period range.
+    Overridden records return None: their displayed total is
+    human-set, so no engine breakdown explains it. None also covers
+    a missing formula/user and a failed recompute (logged) — the
+    detail itself still renders, the radar just hides.
+    """
+    record = await db.get(KPIRecord, record_id)
+    if record is None or record.is_overridden:
+        return None
+    stored = _coerce_category_scores(record.category_scores)
+    if stored:
+        return stored
+    if not record.formula_id or not record.user_id:
+        return None
+    formula = (
+        await db.execute(
+            select(KPIFormula)
+            .options(selectinload(KPIFormula.scoring_rules))
+            .where(KPIFormula.id == record.formula_id)
+        )
+    ).scalars().first()
+    user = await db.get(User, record.user_id)
+    if formula is None or user is None:
+        return None
+    # Stored instants are UTC; a naive value read back (SQLite)
+    # means the same UTC wall clock, not app-local time.
+    period_start = record.period_start
+    if period_start is not None and period_start.tzinfo is None:
+        period_start = period_start.replace(tzinfo=UTC)
+    period_end = record.period_end
+    if period_end is not None and period_end.tzinfo is None:
+        period_end = period_end.replace(tzinfo=UTC)
+    try:
+        entries = await recompute_category_breakdown(
+            db, user, formula, period_start, period_end
+        )
+    except Exception:
+        logger.warning(
+            "Category-score recompute failed for record %s",
+            record_id,
+            exc_info=True,
+        )
+        return None
+    return _coerce_category_scores(entries) or None
+
+
 async def get_executive_employee_detail(
     db: AsyncSession,
     *,
@@ -1430,6 +1517,7 @@ async def get_executive_employee_detail(
         )
         for item in history_rows
     ]
+    category_scores = await _resolve_category_scores(db, row.record_id)
     return ExecutiveEmployeeDetail(
         user_id=user_id,
         employee_name=f"{row.first_name} {row.last_name}".strip(),
@@ -1442,6 +1530,7 @@ async def get_executive_employee_detail(
         raw_score=round(float(row.raw_score), 2),
         weighted_score=round(float(row.weighted_score), 2),
         formula_name=row.formula_name,
+        category_scores=category_scores,
         category_intelligence=ExecutiveUnavailableData(
             reason="Category-level results are not independently persisted."
         ),
