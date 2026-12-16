@@ -67,3 +67,27 @@ describe("permissions page polish (visual only)", () => {
     expect(template).toContain('{% if user_role == "Super Admin" %}');
   });
 });
+
+// Bug (Zenn screenshot, 2026-12-16): the Download permission card sat
+// outside the view panels, so it appeared on Roles, User Overrides AND
+// Audit. It belongs on the Roles view only, under the matrix.
+describe("download permission card: Roles view only", () => {
+  it("section sits inside #rolesPanel, before the other panels", () => {
+    const roles = template.indexOf('id="rolesPanel"');
+    const download = template.indexOf('id="download-permission-section"');
+    const users = template.indexOf('id="usersPanel"');
+    const audit = template.indexOf('id="auditPanel"');
+    expect(roles).toBeGreaterThan(-1);
+    expect(download).toBeGreaterThan(roles);
+    expect(download).toBeLessThan(users);
+    expect(download).toBeLessThan(audit);
+  });
+
+  it("stays Super-Admin-only (absent from the DOM for other roles)", () => {
+    const gate = template.indexOf('{% if user_role == "Super Admin" %}');
+    const download = template.indexOf('id="download-permission-section"');
+    expect(gate).toBeGreaterThan(-1);
+    expect(gate).toBeLessThan(download);
+    expect(template.match(/id="download-permission-section"/g)).toHaveLength(1);
+  });
+});
