@@ -24,7 +24,7 @@ RUN apk add --no-cache libc6-compat && \
 # ============================================================
 # Stage 2: FastAPI Production Application
 # ============================================================
-FROM python:3.11-slim
+FROM python:3.11.18-slim
 
 # Set production environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \

@@ -1,6 +1,6 @@
 ARG MINIO_RELEASE=RELEASE.2025-09-07T16-13-09Z
 
-FROM golang:1.24-alpine AS build
+FROM golang:1.24.13-alpine AS build
 
 ARG TARGETARCH
 ARG MINIO_RELEASE
@@ -16,7 +16,7 @@ RUN mkdir -p /out && \
       --ldflags "$(MINIO_RELEASE=RELEASE go run buildscripts/gen-ldflags.go)" \
       -o /out/minio .
 
-FROM alpine:3.22
+FROM alpine:3.22.8
 
 RUN apk add --no-cache ca-certificates curl && \
     addgroup -g 1000 -S minio && \
