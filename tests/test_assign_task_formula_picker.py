@@ -25,7 +25,13 @@ from app.modules.kpi.category_service import (
     get_eligible_kpi_formulas_for_user,
 )
 from app.modules.kpi.models import FormulaStatus, KPIFormula
-from app.modules.users.models import Position, Role, User
+from app.modules.users.models import (
+    Permission,
+    Position,
+    Role,
+    RolePermission,
+    User,
+)
 
 
 class FakeRedis:
@@ -58,6 +64,7 @@ PASSWORD = "StrongPass!123"
 
 SA_ROLE_ID = UUID("aa000001-0000-0000-0000-000000000001")
 DU_ROLE_ID = UUID("aa000002-0000-0000-0000-000000000001")
+ADMIN_ROLE_ID = UUID("aa000008-0000-0000-0000-000000000001")
 DEPT_A_ID = UUID("aa000003-0000-0000-0000-000000000001")
 DEPT_B_ID = UUID("aa000004-0000-0000-0000-000000000001")
 POS_EXEC_ID = UUID("aa000005-0000-0000-0000-000000000001")
@@ -75,6 +82,8 @@ EMP_FALLBACK_ID = UUID("b0000008-0000-0000-0000-000000000001")
 EMP_L1_ID = UUID("b0000009-0000-0000-0000-000000000001")
 EMP_B_ID = UUID("b000000a-0000-0000-0000-000000000001")
 INACTIVE_ID = UUID("b000000b-0000-0000-0000-000000000001")
+SA_L1_ID = UUID("b000000c-0000-0000-0000-000000000001")
+ADMIN_ID = UUID("b000000d-0000-0000-0000-000000000001")
 
 FORMULA_A_ID = UUID("c0000001-0000-0000-0000-000000000001")
 FORMULA_B_ID = UUID("c0000002-0000-0000-0000-000000000001")
@@ -82,6 +91,7 @@ FORMULA_C_ID = UUID("c0000003-0000-0000-0000-000000000001")
 FORMULA_D_ID = UUID("c0000004-0000-0000-0000-000000000001")
 FORMULA_E_ID = UUID("c0000005-0000-0000-0000-000000000001")
 FORMULA_F_ID = UUID("c0000006-0000-0000-0000-000000000001")
+FORMULA_G_ID = UUID("c0000007-0000-0000-0000-000000000001")
 
 
 def _formula(formula_id, *, name, dept, level, position_id, categories,
@@ -122,6 +132,14 @@ def world(tmp_path_factory):
         async with factory() as db:
             db.add(Role(id=SA_ROLE_ID, name="Super Admin"))
             db.add(Role(id=DU_ROLE_ID, name="Department User"))
+            db.add(Role(id=ADMIN_ROLE_ID, name="Admin"))
+            # bulk-create gates on tasks.create before the creator check;
+            # grant it to the non-SA roles (SA bypasses permission checks).
+            tasks_create = Permission(code="tasks.create", description="Create tasks")
+            db.add(tasks_create)
+            await db.flush()
+            db.add(RolePermission(role_id=DU_ROLE_ID, permission_id=tasks_create.id))
+            db.add(RolePermission(role_id=ADMIN_ROLE_ID, permission_id=tasks_create.id))
             db.add(Department(id=DEPT_A_ID, name="Alpha"))
             db.add(Department(id=DEPT_B_ID, name="Beta"))
             db.add(Position(id=POS_EXEC_ID, name="Sales Executive", department_id=DEPT_A_ID, is_active=True, is_deleted=False))
@@ -139,6 +157,8 @@ def world(tmp_path_factory):
                 (_user(EMP_FALLBACK_ID, "empfb@example.com", DU_ROLE_ID, POS_THIRD_ID), DEPT_A_ID, "L2"),
                 (_user(EMP_L1_ID, "empl1@example.com", DU_ROLE_ID, POS_EXEC_ID), DEPT_A_ID, "L1"),
                 (_user(EMP_B_ID, "empb@example.com", DU_ROLE_ID, POS_EXEC_ID), DEPT_B_ID, "L2"),
+                (_user(SA_L1_ID, "sal1@example.com", SA_ROLE_ID, POS_EXEC_ID), DEPT_A_ID, "L1"),
+                (_user(ADMIN_ID, "admin@example.com", ADMIN_ROLE_ID, POS_EXEC_ID), DEPT_A_ID, "L0"),
             ]
             for user, dept_id, level in users:
                 db.add(user)
@@ -168,6 +188,10 @@ def world(tmp_path_factory):
             db.add(_formula(FORMULA_F_ID, name="Beta formula", dept=DEPT_B_ID,
                             level="L2", position_id=POS_EXEC_ID,
                             categories=["BetaOnly"], month="2026-12"))
+            # L0 formula so an SA's OWN task has an eligible category.
+            db.add(_formula(FORMULA_G_ID, name="Management 2026", dept=DEPT_A_ID,
+                            level="L0", position_id=POS_EXEC_ID,
+                            categories=["Management"], month="2026-12"))
             await db.commit()
 
     asyncio.run(_seed())
@@ -195,14 +219,15 @@ def _list(world, actor_email, user_id):
                      headers=_login(world, actor_email))
 
 
-def _create(world, actor_email, *, category, owner_id, formula_id=None):
+def _create(world, actor_email, *, category, owner_id=None, formula_id=None):
     payload = {
         "title": "Assigned KPI task",
         "category": category,
-        "owner_id": str(owner_id),
         "due_date": "2026-12-20T00:00:00",
         "grace_period_days": 0,
     }
+    if owner_id is not None:
+        payload["owner_id"] = str(owner_id)
     if formula_id is not None:
         payload["formula_id"] = str(formula_id)
     return world.post("/api/v1/tasks", json=payload,
@@ -300,7 +325,7 @@ def test_service_formulas_and_union(world):
 # --- creation: server-side formula validation ------------------------------
 
 def test_create_with_matching_formula_accepted(world):
-    resp = _create(world, "l0sa@example.com", category="Sales",
+    resp = _create(world, "l0du@example.com", category="Sales",
                    owner_id=EMP_ID, formula_id=FORMULA_A_ID)
     assert resp.status_code == 200, resp.text
     assert resp.json()["category"] == "Sales"
@@ -308,26 +333,26 @@ def test_create_with_matching_formula_accepted(world):
 
 
 def test_create_category_from_other_formula_rejected(world):
-    resp = _create(world, "l0sa@example.com", category="Support",
+    resp = _create(world, "l0du@example.com", category="Support",
                    owner_id=EMP_ID, formula_id=FORMULA_A_ID)
     assert resp.status_code == 403, resp.text
     assert "does not belong to the chosen formula" in resp.json()["detail"]
 
 
 def test_create_category_from_other_formula_rejected_reverse(world):
-    resp = _create(world, "l0sa@example.com", category="Sales",
+    resp = _create(world, "l0du@example.com", category="Sales",
                    owner_id=EMP_ID, formula_id=FORMULA_B_ID)
     assert resp.status_code == 403, resp.text
 
 
 def test_create_unknown_formula_404(world):
-    resp = _create(world, "l0sa@example.com", category="Sales",
+    resp = _create(world, "l0du@example.com", category="Sales",
                    owner_id=EMP_ID, formula_id=uuid4())
     assert resp.status_code == 404, resp.text
 
 
 def test_create_formula_of_other_department_rejected(world):
-    resp = _create(world, "l0sa@example.com", category="BetaOnly",
+    resp = _create(world, "l0du@example.com", category="BetaOnly",
                    owner_id=EMP_ID, formula_id=FORMULA_F_ID)
     assert resp.status_code == 403, resp.text
     assert "not available for the chosen assignee" in resp.json()["detail"]
@@ -335,13 +360,56 @@ def test_create_formula_of_other_department_rejected(world):
 
 def test_create_without_formula_id_unchanged(world):
     # Backward compatible: no formula_id keeps the old merged-set check.
-    resp = _create(world, "l0sa@example.com", category="Support", owner_id=EMP_ID)
+    resp = _create(world, "l0du@example.com", category="Support", owner_id=EMP_ID)
     assert resp.status_code == 200, resp.text
 
 
 def test_create_without_formula_id_unknown_category_403(world):
-    resp = _create(world, "l0sa@example.com", category="Nope", owner_id=EMP_ID)
+    resp = _create(world, "l0du@example.com", category="Nope", owner_id=EMP_ID)
     assert resp.status_code == 403, resp.text
+
+
+# --- single-create: SA out of assignment, own task stays ------------------
+
+def test_create_sa_l0_assigning_forbidden(world):
+    resp = _create(world, "l0sa@example.com", category="Sales",
+                   owner_id=EMP_ID, formula_id=FORMULA_A_ID)
+    assert resp.status_code == 403, resp.text
+    assert "Super Admins cannot assign tasks" in resp.json()["detail"]
+
+
+def test_create_sa_l1_assigning_forbidden(world):
+    resp = _create(world, "sal1@example.com", category="Sales",
+                   owner_id=EMP_ID, formula_id=FORMULA_A_ID)
+    assert resp.status_code == 403, resp.text
+    assert "Super Admins cannot assign tasks" in resp.json()["detail"]
+
+
+def test_create_sa_own_task_still_works(world):
+    resp = _create(world, "l0sa@example.com", category="Management")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["owner_id"] == str(L0_SA_ID)
+
+
+def test_create_sa_own_task_explicit_owner_still_works(world):
+    resp = _create(world, "l0sa@example.com", category="Management",
+                   owner_id=L0_SA_ID)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["owner_id"] == str(L0_SA_ID)
+
+
+def test_create_l1_manager_assigning_still_works(world):
+    resp = _create(world, "l1@example.com", category="Sales",
+                   owner_id=EMP_ID, formula_id=FORMULA_A_ID)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["owner_id"] == str(EMP_ID)
+
+
+def test_create_admin_assigning_still_works(world):
+    resp = _create(world, "admin@example.com", category="Sales",
+                   owner_id=EMP_ID, formula_id=FORMULA_A_ID)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["owner_id"] == str(EMP_ID)
 
 
 # --- bulk-create: the Assign modal's path ----------------------------------
@@ -362,8 +430,48 @@ def _bulk_create(world, actor_email, *, category, owner_id, formula_id=None):
                       headers=_login(world, actor_email))
 
 
-def test_bulk_create_with_matching_formula_accepted(world):
+# --- SA out of task assignment (Zenn, 2026-12-02) --------------------------
+# Super Admins get an explicit 403 on bulk-create, even with L0/L1
+# department membership. The formula-validation scenarios below now run
+# with a normal L0 assigner so the modal path stays covered; Admin and
+# L0/L1 managers assign exactly as before.
+
+def test_bulk_create_sa_l0_assigner_forbidden(world):
     resp = _bulk_create(world, "l0sa@example.com", category="Sales",
+                        owner_id=EMP_ID, formula_id=FORMULA_A_ID)
+    assert resp.status_code == 403, resp.text
+    assert "Super Admins cannot assign tasks" in resp.json()["detail"]
+
+
+def test_bulk_create_sa_l1_assigner_forbidden(world):
+    resp = _bulk_create(world, "sal1@example.com", category="Sales",
+                        owner_id=EMP_ID, formula_id=FORMULA_A_ID)
+    assert resp.status_code == 403, resp.text
+    assert "Super Admins cannot assign tasks" in resp.json()["detail"]
+
+
+def test_bulk_create_sa_without_formula_id_forbidden(world):
+    resp = _bulk_create(world, "l0sa@example.com", category="Support", owner_id=EMP_ID)
+    assert resp.status_code == 403, resp.text
+    assert "Super Admins cannot assign tasks" in resp.json()["detail"]
+
+
+def test_bulk_create_admin_assigner_still_works(world):
+    resp = _bulk_create(world, "admin@example.com", category="Sales",
+                        owner_id=EMP_ID, formula_id=FORMULA_A_ID)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()[0]["owner_id"] == str(EMP_ID)
+
+
+def test_bulk_create_l1_manager_assigner_still_works(world):
+    resp = _bulk_create(world, "l1@example.com", category="Sales",
+                        owner_id=EMP_ID, formula_id=FORMULA_A_ID)
+    assert resp.status_code == 201, resp.text
+    assert resp.json()[0]["owner_id"] == str(EMP_ID)
+
+
+def test_bulk_create_with_matching_formula_accepted(world):
+    resp = _bulk_create(world, "l0du@example.com", category="Sales",
                         owner_id=EMP_ID, formula_id=FORMULA_A_ID)
     assert resp.status_code == 201, resp.text
     assert len(resp.json()) == 1
@@ -372,7 +480,7 @@ def test_bulk_create_with_matching_formula_accepted(world):
 
 
 def test_bulk_create_category_from_other_formula_rejected(world):
-    resp = _bulk_create(world, "l0sa@example.com", category="Support",
+    resp = _bulk_create(world, "l0du@example.com", category="Support",
                         owner_id=EMP_ID, formula_id=FORMULA_A_ID)
     assert resp.status_code == 403, resp.text
     assert "does not belong to the chosen formula" in resp.json()["detail"]
@@ -380,10 +488,10 @@ def test_bulk_create_category_from_other_formula_rejected(world):
 
 def test_bulk_create_without_formula_id_unchanged(world):
     # Backward compatible: no formula_id keeps the old merged-set check.
-    resp = _bulk_create(world, "l0sa@example.com", category="Support", owner_id=EMP_ID)
+    resp = _bulk_create(world, "l0du@example.com", category="Support", owner_id=EMP_ID)
     assert resp.status_code == 201, resp.text
 
 
 def test_bulk_create_without_formula_id_unknown_category_403(world):
-    resp = _bulk_create(world, "l0sa@example.com", category="Nope", owner_id=EMP_ID)
+    resp = _bulk_create(world, "l0du@example.com", category="Nope", owner_id=EMP_ID)
     assert resp.status_code == 403, resp.text

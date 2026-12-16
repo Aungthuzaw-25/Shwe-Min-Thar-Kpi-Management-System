@@ -82,21 +82,23 @@ describe('submenu views like Users (departments, permissions, KPIs)', () => {
     expect(permissions).toContain("history.replaceState(null, '', '/superadmin/permissions?' + params.toString());");
   });
 
-  it('KPIs: tab bar gone, four panels, parent link still lands on Formula Workflow', () => {
+  it('KPIs: tab bar gone, three panels, parent link still lands on Formula Workflow', () => {
     expect(kpiPage).not.toContain('workspace-tabs');
     expect(kpiPage).toContain('id="kpiViewTitle"');
     expect(kpiPage).toContain('id="kpiViewSubtitle"');
-    for (const panel of ['formulas', 'records', 'settings', 'assignments']) {
+    for (const panel of ['formulas', 'records', 'settings']) {
       expect(kpiPage).toContain(`id="${panel}-tab"`);
     }
+    expect(kpiPage).not.toContain('id="assignments-tab"');
     expect(kpiJs).toContain("const KPI_DEFAULT_VIEW = 'formulas';");
     expect(base).toContain('href="/superadmin/kpi" data-sidebar-submenu="kpis"');
-    // The four sidebar children are the four views, Formula Workflow first:
+    // The three sidebar children are the three views, Formula Workflow first:
     // the default view was reachable only by direct URL before this row.
+    // (Assign Tasks row + view removed: SA out of task assignment.)
     expect(base).toContain('/superadmin/kpi?view=formulas');
     expect(base).toContain('/superadmin/kpi?view=records');
     expect(base).toContain('/superadmin/kpi?view=settings');
-    expect(base).toContain('/superadmin/kpi?view=assignments');
+    expect(base).not.toContain('/superadmin/kpi?view=assignments');
   });
 });
 

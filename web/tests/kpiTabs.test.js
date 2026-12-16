@@ -10,7 +10,7 @@ const css = readFileSync(path.join(root, 'static/css/superadmin-kpi-glass.css'),
 describe('KPIs page views (subpages, not tabs)', () => {
   it('applyKpiView keeps the hidden attribute in sync with the hidden class', () => {
     const start = js.indexOf('function applyKpiView(view)');
-    const end = js.indexOf('async function loadAssignmentOptions');
+    const end = js.indexOf('async function fetchDepartments');
     const fn = js.slice(start, end);
     expect(fn).toContain('el.hidden = true');
     expect(fn).toContain('targetPanel.hidden = false');
@@ -19,8 +19,8 @@ describe('KPIs page views (subpages, not tabs)', () => {
     expect(fn).toContain("targetPanel.classList.remove('hidden')");
   });
 
-  it('still has all four panels, wired by id, with no tab bar', () => {
-    for (const panel of ['formulas', 'records', 'settings', 'assignments']) {
+  it('still has all three panels, wired by id, with no tab bar', () => {
+    for (const panel of ['formulas', 'records', 'settings']) {
       expect(page).toContain(`id="${panel}-tab"`);
       expect(js).toContain(`'${panel}'`);
     }
@@ -29,6 +29,11 @@ describe('KPIs page views (subpages, not tabs)', () => {
     expect(page).not.toContain('btn-records-tab');
     expect(page).not.toContain('btn-settings-tab');
     expect(page).not.toContain('btn-assignments-tab');
+    // SA Assign Tasks view removed entirely (Zenn, 2026-12-02): no panel,
+    // no form, no view entry — SA is out of task assignment, UI and API.
+    expect(page).not.toContain('id="assignments-tab"');
+    expect(page).not.toContain('id="assignmentForm"');
+    expect(js).not.toContain("'assignments'");
     expect(page).toContain('id="kpiViewTitle"');
     expect(page).toContain('id="kpiViewSubtitle"');
   });
@@ -46,7 +51,7 @@ describe('KPIs page views (subpages, not tabs)', () => {
 
   it("loads only the current view's data (records/settings on their view)", () => {
     const start = js.indexOf('function applyKpiView(view)');
-    const end = js.indexOf('async function loadAssignmentOptions');
+    const end = js.indexOf('async function fetchDepartments');
     const fn = js.slice(start, end);
     expect(fn).toContain("if (view === 'records') loadEmployeeRecords();");
     expect(fn).toContain("if (view === 'settings') loadDepartmentSettings();");
@@ -54,7 +59,7 @@ describe('KPIs page views (subpages, not tabs)', () => {
 
   it('Records view spans the full page width (no capped container)', () => {
     // 2026-11-14: .kg-container was max-width:1120px + margin auto, so
-    // on a wide screen the whole KPI page (header + all four views)
+    // on a wide screen the whole KPI page (header + all views)
     // sat narrow and centred with a big empty area around it — the
     // "ugly and wrong format" Zenn reported on Records. The Users page
     // has no capped container, so neither does this one now.
@@ -74,10 +79,11 @@ describe('KPIs page views (subpages, not tabs)', () => {
     expect(fn).toContain('setRecordsCount(records.length)');
   });
 
-  it('the two form cards keep their own narrow width (readable forms)', () => {
-    // Uncapping the page container must not widen Role Tracking /
-    // Assign Tasks: they are forms, so their max-w-4xl stays.
-    expect(page.match(/max-w-4xl mx-auto/g)).toHaveLength(2);
+  it('the Role Tracking form card keeps its own narrow width (readable form)', () => {
+    // Uncapping the page container must not widen Role Tracking:
+    // it is a form, so its max-w-4xl stays. (Assign Tasks, the other
+    // max-w-4xl card, was removed with the SA assign view.)
+    expect(page.match(/max-w-4xl mx-auto/g)).toHaveLength(1);
   });
 
   it('Formula Workflow shows the formula count (Users format)', () => {
@@ -94,10 +100,13 @@ describe('KPIs page views (subpages, not tabs)', () => {
     expect(fn).toContain('setDeptCount(Array.isArray(depts) ? depts.length : 0)');
   });
 
-  it('Assign Tasks stays a form (no count, no table — Users format has nothing to add)', () => {
-    const start = page.indexOf('id="assignments-tab"');
-    const panel = page.slice(start, page.indexOf('id="formulasModal"', start));
-    expect(panel).toContain('id="assignmentForm"');
-    expect(panel).not.toContain('Count');
+  it('Assign Tasks view is gone (SA out of task assignment, UI and API)', () => {
+    expect(page).not.toContain('Assign Tasks to Employees');
+    expect(page).not.toContain('id="assignmentDepartment"');
+    expect(page).not.toContain('id="assignmentUsers"');
+    expect(page).not.toContain('id="assignmentSubmit"');
+    expect(js).not.toContain('submitAssignment');
+    expect(js).not.toContain('loadAssignmentOptions');
+    expect(js).not.toContain('/api/v1/tasks/bulk-create');
   });
 });

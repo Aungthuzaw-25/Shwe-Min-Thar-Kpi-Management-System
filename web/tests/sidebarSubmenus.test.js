@@ -258,7 +258,9 @@ describe('inline sidebar wiring (template scope)', () => {
     expect(base).toContain('/superadmin/kpi?view=formulas');
     expect(base).toContain('/superadmin/kpi?view=records');
     expect(base).toContain('/superadmin/kpi?view=settings');
-    expect(base).toContain('/superadmin/kpi?view=assignments');
+    // SA Assign Tasks row removed (Zenn, 2026-12-02): SA is out of
+    // task assignment entirely, UI and API.
+    expect(base).not.toContain('/superadmin/kpi?view=assignments');
     // Formula Workflow is the first KPIs row: the default view must be
     // reachable from the sidebar, not only by direct URL.
     const kpisBlock = base.split('id="sidebar-submenu-kpis"')[1].split('</div>')[0];
