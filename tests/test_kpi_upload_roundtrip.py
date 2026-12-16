@@ -35,6 +35,7 @@ from app.modules.kpi.period_ranges import calendar_period_range
 from app.modules.kpi.upload_contract import HeaderContractError, build_header_contract
 from app.modules.kpi.upload_router import limiter, router
 from app.models.system import SystemSetting
+from app.models.user_employment_history import UserEmploymentHistory
 from app.modules.tasks.models.task import Task
 from app.modules.tasks.models.task_review import TaskReview
 from app.modules.users.models import Permission, Position, Role, RolePermission, User
@@ -63,6 +64,9 @@ TABLES = [
     # KPI Settings Phase 1: the upload gate reads the
     # kpi.allow_custom_period_upload toggle from system_settings.
     SystemSetting.__table__,
+    # KPI timing rule: fallback resolution reads employment
+    # history as of the period start.
+    UserEmploymentHistory.__table__,
 ]
 
 

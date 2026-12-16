@@ -27,7 +27,7 @@ from app.database.connection import get_db
 from app.main import app
 from app.modules.auth import router as auth_router
 from app.modules.departments.models import Department, UserDepartment
-from app.modules.system.health import _check_db
+from app.modules.system.health import _check_db, _get_code_heads
 from app.modules.users.models import Role, User
 
 PASSWORD = "StrongPass!123"
@@ -289,7 +289,11 @@ class _ScalarResult:
 
 class _StubDB:
     async def execute(self, stmt):
-        return _ScalarResult("20261107_kpi_upload_jobs")
+        # Report the CURRENT code head so the stub stays valid as
+        # migrations land (a hardcoded revision went stale when the
+        # employment-history migrations became the new head).
+        heads = _get_code_heads() or set()
+        return _ScalarResult(next(iter(sorted(heads)), None))
 
     async def rollback(self):
         return None

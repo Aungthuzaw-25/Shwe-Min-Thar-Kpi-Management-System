@@ -85,6 +85,15 @@ class UserUpdate(BaseModel):
     is_active: bool | None = None
     department_id: UUID | None = None
     user_level: str | None = None
+    # Optional note recorded on the employment-history row when the
+    # department / position / level actually changes.
+    reason: str | None = Field(None, max_length=500)
+    # Optional effective date of the employment change (KPI timing
+    # rule): live membership changes immediately, but KPI formula
+    # resolution applies the change only to periods starting on or
+    # after this date. Future dates are allowed (pre-entered
+    # promotions); omitted = the change date itself.
+    effective_from: date | None = None
 
 class SuperAdminCreate(BaseModel):
     first_name: str

@@ -118,7 +118,7 @@
         <div class="flex justify-between items-center mb-4 sm:mb-6 shrink-0 border-b border-gray-100 pb-4">
             <div>
                 <h3 class="text-xl sm:text-2xl font-extrabold text-blue-950" id="assignModalTitle">Department Workspace</h3>
-                <p class="text-xs sm:text-sm text-slate-500 mt-1">Manage employees and team levels (L0, L1, L2).</p>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1">Manage employees, team levels (L0, L1, L2), and positions.</p>
             </div>
             <button onclick="closeAssignModal()" class="text-gray-400 hover:text-red-500 bg-gray-50 p-2 rounded-xl transition shrink-0 ml-2">
                 <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
@@ -137,18 +137,24 @@
                 <div id="userSelectAvatar" class="flex flex-wrap items-center gap-2 mt-2" aria-live="polite"></div>
                 
                 <div class="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+                    <label for="assignPositionSelect" class="sr-only">Employee position</label>
+                    <select id="assignPositionSelect" class="border border-white shadow-sm p-2.5 sm:p-3 rounded-xl w-full sm:w-48 text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-500 bg-white cursor-pointer">
+                        <option value="">-- No position --</option>
+                    </select>
+
                     <label for="userLevelSelect" class="sr-only">Employee department level</label>
                     <select id="userLevelSelect" class="border border-white shadow-sm p-2.5 sm:p-3 rounded-xl w-full sm:w-48 text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-500 bg-white cursor-pointer">
                         <option value="L2">L2 (Staff)</option>
                         <option value="L1">L1 (Supervisor)</option>
                         <option value="L0">L0 (Dept Head)</option>
                     </select>
-                    
+
                     <button id="assignUserBtn" onclick="assignUserToDept()" class="bg-blue-950 hover:bg-blue-900 text-white px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition shadow-md whitespace-nowrap flex items-center justify-center w-full sm:w-auto">
                         + Assign User
                     </button>
                 </div>
             </div>
+            <p id="assignEmptyHint" class="hidden text-[11px] sm:text-xs font-semibold text-slate-500 mt-2">Everyone is already assigned to this department — there is no one left to add.</p>
         </div>
 
         <!-- Employee List -->
@@ -267,6 +273,18 @@
     let allFetchedDepartments = []; 
     let currentActiveDeptId = null;
     let departmentAvailableUsers = [];
+    // Positions of the department whose workspace is open: fills the
+    // assign form's position select and the row change-position modal.
+    let currentDeptPositions = [];
+
+    // Today in Yangon as YYYY-MM-DD (the effective-from default; the
+    // KPI timing rule compares it against Yangon period-start dates).
+    function yangonToday() {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Yangon',
+            year: 'numeric', month: '2-digit', day: '2-digit',
+        }).format(new Date());
+    }
 
     // --- Loading & Helpers ---
     function setButtonLoading(buttonId, isLoading, originalText = "Save") {
@@ -542,7 +560,33 @@
         document.getElementById("assignModalTitle").innerText = `${deptName} - Workspace`;
         document.getElementById("assignUserModal").classList.remove("hidden");
         window.SharedDialog && window.SharedDialog.open(document.getElementById("assignUserModal"), closeAssignModal);
-        await refreshUserList(deptId);
+        await Promise.all([refreshUserList(deptId), loadDeptPositions(deptId)]);
+    }
+
+    async function loadDeptPositions(deptId) {
+        const select = document.getElementById("assignPositionSelect");
+        currentDeptPositions = [];
+        try {
+            const response = await fetch(`/api/v1/positions/department/${deptId}`);
+            if (!response.ok) throw new Error(await window.readServerError(response));
+            const positions = await response.json();
+            currentDeptPositions = Array.isArray(positions) ? positions : [];
+        } catch (error) {
+            console.error("Error loading department positions:", error);
+            window.showToast(window.displayErrorText ? window.displayErrorText(error) : "Failed to load positions for this department.", "error");
+        }
+        const emptyOption = document.createElement("option");
+        emptyOption.value = "";
+        emptyOption.textContent = currentDeptPositions.length
+            ? "-- No position --" : "-- No positions in this department --";
+        select.replaceChildren(emptyOption);
+        currentDeptPositions.forEach(position => {
+            const option = document.createElement("option");
+            option.value = position.id;
+            option.textContent = position.name;
+            select.appendChild(option);
+        });
+        select.disabled = currentDeptPositions.length === 0;
     }
     
     function closeAssignModal() { 
@@ -574,6 +618,7 @@
                         initials: user.initials,
                         avatar_color_index: user.avatar_color_index,
                         position: user.position?.name || 'No Title',
+                        position_id: user.position?.id || '',
                         user_level: deptInfo.level || 'L2',
                         is_department_head: deptInfo.is_head || false
                     });
@@ -591,6 +636,7 @@
             defaultOption.textContent = "-- Select Employee --";
             select.replaceChildren(defaultOption);
             document.getElementById("userSelectAvatar").replaceChildren();
+            let assignableCount = 0;
             nonDeptUsers.forEach(user => {
                 const roleName = user.role?.name || "";
                 if (!roleName.toLowerCase().includes("super admin")) {
@@ -599,8 +645,16 @@
                     option.value = user.id;
                     option.textContent = `${name} - ${user.position?.name || 'No Title'} (${user.email})`;
                     select.appendChild(option);
+                    assignableCount += 1;
                 }
             });
+            // Empty dropdown must explain itself: everyone (except Super
+            // Admins, who are never assignable here) is already a member.
+            const assignEmpty = assignableCount === 0;
+            if (assignEmpty) defaultOption.textContent = "-- No employees available to assign --";
+            select.disabled = assignEmpty;
+            document.getElementById("assignUserBtn").disabled = assignEmpty;
+            document.getElementById("assignEmptyHint").classList.toggle("hidden", !assignEmpty);
 
             if (deptUsers.length === 0) {
                 tbody.innerHTML = `<tr>
@@ -640,6 +694,9 @@
                             <button type="button" data-member-action="level" class="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors border border-transparent hover:border-blue-200 shadow-sm" title="Change Level">
                                 <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
                             </button>
+                            <button type="button" data-member-action="position" class="p-1.5 text-slate-500 hover:text-violet-700 hover:bg-violet-50 rounded-lg transition-colors border border-transparent hover:border-violet-200 shadow-sm" title="Change Position">
+                                <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                            </button>
                             <button type="button" data-member-action="transfer" class="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-200 shadow-sm" title="Transfer">
                                 <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
                             </button>
@@ -652,8 +709,9 @@
                 tr.querySelectorAll("[data-member-action]").forEach(button => {
                     button.addEventListener("click", () => {
                         switch (button.dataset.memberAction) {
-                            case "level": openMiniActionModal("level", user.id, user.name, deptId, user.user_level); break;
-                            case "transfer": openMiniActionModal("transfer", user.id, user.name, deptId); break;
+                            case "level": openMiniActionModal("level", user.id, user.name, deptId, { level: user.user_level, positionId: user.position_id }); break;
+                            case "position": openMiniActionModal("position", user.id, user.name, deptId, user.position_id); break;
+                            case "transfer": openMiniActionModal("transfer", user.id, user.name, deptId, { level: user.user_level }); break;
                             case "remove": removeUserFromDept(deptId, user.id); break;
                         }
                     });
@@ -675,24 +733,53 @@
         const deptId = document.getElementById("assignDeptId").value;
         const userId = document.getElementById("userSelect").value;
         const userLevel = document.getElementById("userLevelSelect").value;
+        const positionId = document.getElementById("assignPositionSelect").value;
 
         if (!userId) return window.showToast("Please select an employee.", "warning");
-        
+
         setButtonLoading('assignUserBtn', true, "+ Assign User");
         try {
             const response = await fetch(`${API_BASE_URL}/${deptId}/users`, {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ user_id: userId, user_level: userLevel })
             });
-            if (response.ok) {
-                await refreshUserList(deptId);
-                fetchDepartments();
-                showToast("User assigned successfully.", "success");
-            } else {
+            if (!response.ok) {
                 window.showToast(await window.readServerError(response), "error");
+                return;
+            }
+            // The assign endpoint takes no position_id, so a chosen
+            // position is set through the same PUT /users/{id} path as
+            // every other position change (Backend validates it against
+            // the department and records employment history + audit).
+            let positionError = "";
+            if (positionId) {
+                try {
+                    const positionResponse = await fetch(`${USER_API_URL}/${userId}`, {
+                        method: "PUT", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ position_id: positionId })
+                    });
+                    if (!positionResponse.ok) {
+                        positionError = await window.readServerError(positionResponse);
+                    }
+                } catch (error) {
+                    console.error(error);
+                    positionError = "Network error while setting the position.";
+                }
+            }
+            await refreshUserList(deptId);
+            fetchDepartments();
+            if (positionError) {
+                window.showToast(`Employee assigned, but the position could not be set. ${positionError}`, "error");
+            } else {
+                showToast("User assigned successfully.", "success");
             }
         } catch (error) { console.error(error); window.showToast("Network error while assigning the employee.", "error"); }
-        finally { setButtonLoading('assignUserBtn', false, "+ Assign User"); }
+        finally {
+            setButtonLoading('assignUserBtn', false, "+ Assign User");
+            // Keep the empty-state disable setButtonLoading just undid.
+            document.getElementById("assignUserBtn").disabled =
+                document.getElementById("userSelect").disabled;
+        }
     }
 
     async function removeUserFromDept(deptId, userId) {
@@ -718,16 +805,51 @@
 
         if (actionType === 'level') {
             document.getElementById("actionModalTitle").innerText = "Change Employee Level";
-            document.getElementById("actionModalDesc").innerHTML = `Update role level for <strong class="text-blue-900">${escapeHTML(userName)}</strong>.`;
+            document.getElementById("actionModalDesc").innerHTML = `Update role level and position for <strong class="text-blue-900">${escapeHTML(userName)}</strong>.`;
             contentArea.innerHTML = `
                 <label for="actionSelectValue" class="block text-xs font-bold text-slate-700 mb-2 uppercase">Select New Level</label>
                 <select id="actionSelectValue" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
-                    <option value="L2" ${extraData === 'L2' ? 'selected' : ''}>L2 (Staff)</option>
-                    <option value="L1" ${extraData === 'L1' ? 'selected' : ''}>L1 (Supervisor)</option>
-                    <option value="L0" ${extraData === 'L0' ? 'selected' : ''}>L0 (Dept Head)</option>
+                    <option value="L2" ${extraData?.level === 'L2' ? 'selected' : ''}>L2 (Staff)</option>
+                    <option value="L1" ${extraData?.level === 'L1' ? 'selected' : ''}>L1 (Supervisor)</option>
+                    <option value="L0" ${extraData?.level === 'L0' ? 'selected' : ''}>L0 (Dept Head)</option>
+                </select>
+                <label for="actionPositionValue" class="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase">Position</label>
+                <select id="actionPositionValue" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
+                    <option value="">-- No position --</option>
+                </select>
+                <label for="actionReasonValue" class="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase">Reason for change (optional)</label>
+                <input type="text" id="actionReasonValue" maxlength="500" placeholder="e.g. Promotion" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
+                <label for="actionEffectiveFrom" class="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase">Effective from</label>
+                <input type="date" id="actionEffectiveFrom" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
+                <p class="text-[11px] font-semibold text-slate-500 mt-1.5">Current period keeps the old KPI formula; the new formula applies from the next period, or this period if effective on/before the period start.</p>
+            `;
+            const positionSel = document.getElementById("actionPositionValue");
+            currentDeptPositions.forEach(position => {
+                const option = document.createElement("option");
+                option.value = position.id;
+                option.textContent = position.name;
+                positionSel.appendChild(option);
+            });
+            positionSel.value = extraData?.positionId || "";
+            btn.onclick = submitChangeLevel;
+        } else if (actionType === 'position') {
+            document.getElementById("actionModalTitle").innerText = "Change Employee Position";
+            document.getElementById("actionModalDesc").innerHTML = `Update position for <strong class="text-blue-900">${escapeHTML(userName)}</strong>.`;
+            contentArea.innerHTML = `
+                <label for="actionSelectValue" class="block text-xs font-bold text-slate-700 mb-2 uppercase">Select New Position</label>
+                <select id="actionSelectValue" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
+                    <option value="">-- No position --</option>
                 </select>
             `;
-            btn.onclick = submitChangeLevel;
+            const sel = document.getElementById("actionSelectValue");
+            currentDeptPositions.forEach(position => {
+                const option = document.createElement("option");
+                option.value = position.id;
+                option.textContent = position.name;
+                sel.appendChild(option);
+            });
+            sel.value = extraData || "";
+            btn.onclick = submitChangePosition;
         } else if (actionType === 'transfer') {
             document.getElementById("actionModalTitle").innerText = "Transfer Employee";
             document.getElementById("actionModalDesc").innerHTML = `Move <strong class="text-blue-900">${escapeHTML(userName)}</strong> to another department.`;
@@ -736,9 +858,57 @@
                 <select id="actionSelectValue" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
                     <option value="">-- Loading Departments --</option>
                 </select>
+                <label for="actionPositionValue" class="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase">Position in New Department</label>
+                <select id="actionPositionValue" disabled class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
+                    <option value="">-- Select department first --</option>
+                </select>
+                <p class="text-[11px] font-semibold text-slate-500 mt-1.5">A position in the new department is required — the old position cannot stay.</p>
+                <label for="actionLevelValue" class="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase">Level</label>
+                <select id="actionLevelValue" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
+                    <option value="L2" ${extraData?.level === 'L2' ? 'selected' : ''}>L2 (Staff)</option>
+                    <option value="L1" ${extraData?.level === 'L1' ? 'selected' : ''}>L1 (Supervisor)</option>
+                    <option value="L0" ${extraData?.level === 'L0' ? 'selected' : ''}>L0 (Dept Head)</option>
+                </select>
+                <label for="actionReasonValue" class="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase">Reason for change (optional)</label>
+                <input type="text" id="actionReasonValue" maxlength="500" placeholder="e.g. Department transfer" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
+                <label for="actionEffectiveFrom" class="block text-xs font-bold text-slate-700 mt-4 mb-2 uppercase">Effective from</label>
+                <input type="date" id="actionEffectiveFrom" class="w-full bg-slate-50 border border-gray-200 p-2.5 sm:p-3 rounded-xl text-sm font-semibold focus:outline-none focus:border-blue-900 shadow-inner">
+                <p class="text-[11px] font-semibold text-slate-500 mt-1.5">Current period keeps the old KPI formula; the new formula applies from the next period, or this period if effective on/before the period start.</p>
             `;
             btn.onclick = submitTransfer;
-            
+
+            document.getElementById("actionSelectValue").addEventListener("change", async (event) => {
+                const targetDeptId = event.target.value;
+                const positionSel = document.getElementById("actionPositionValue");
+                const placeholder = document.createElement("option");
+                placeholder.value = "";
+                if (!targetDeptId) {
+                    placeholder.textContent = "-- Select department first --";
+                    positionSel.replaceChildren(placeholder);
+                    positionSel.disabled = true;
+                    return;
+                }
+                placeholder.textContent = "-- Loading Positions --";
+                positionSel.replaceChildren(placeholder);
+                positionSel.disabled = true;
+                try {
+                    const response = await fetch(`/api/v1/positions/department/${targetDeptId}`);
+                    if (!response.ok) throw new Error(await window.readServerError(response));
+                    const positions = await response.json();
+                    const list = Array.isArray(positions) ? positions : [];
+                    placeholder.textContent = list.length
+                        ? "-- Select position --" : "-- No positions in this department --";
+                    positionSel.replaceChildren(placeholder);
+                    list.forEach(position => {
+                        const option = document.createElement("option");
+                        option.value = position.id;
+                        option.textContent = position.name;
+                        positionSel.appendChild(option);
+                    });
+                    positionSel.disabled = list.length === 0;
+                } catch(e) { console.error(e); window.showToast(window.displayErrorText ? window.displayErrorText(e) : "Network error while loading positions.", "error"); }
+            });
+
             try {
                 const response = await fetch(API_BASE_URL);
                 if (!response.ok) throw new Error(await window.readServerError(response));
@@ -748,8 +918,15 @@
                 defaultOption.value = "";
                 defaultOption.textContent = "-- Choose Target Department --";
                 sel.replaceChildren(defaultOption);
+                // Exclude the current department and any other department
+                // the employee already belongs to (transferring there
+                // would duplicate the membership).
+                const memberDeptIds = new Set(
+                    (departmentAvailableUsers.find(u => String(u.id) === String(userId))?.departments || [])
+                        .map(d => String(d.id))
+                );
                 depts.forEach(d => {
-                    if (d.id !== currentDeptId) {
+                    if (d.id !== currentDeptId && !memberDeptIds.has(String(d.id))) {
                         const option = document.createElement("option");
                         option.value = d.id;
                         option.textContent = d.name;
@@ -758,6 +935,9 @@
                 });
             } catch(e) { console.error(e); window.showToast(window.displayErrorText ? window.displayErrorText(e) : "Network error while loading departments.", "error"); }
         }
+
+        const effectiveFromInput = document.getElementById("actionEffectiveFrom");
+        if (effectiveFromInput) effectiveFromInput.value = yangonToday();
 
         document.getElementById("actionModal").classList.remove("hidden");
         window.SharedDialog && window.SharedDialog.open(document.getElementById("actionModal"), closeActionModal);
@@ -769,22 +949,56 @@
         const userId = document.getElementById("actionUserId").value;
         const deptId = document.getElementById("actionDeptId").value;
         const newLevel = document.getElementById("actionSelectValue").value;
+        const newPositionId = document.getElementById("actionPositionValue").value;
+        const reason = document.getElementById("actionReasonValue").value.trim();
 
         setButtonLoading('actionBtn', true);
         try {
-            const response = await fetch(`${API_BASE_URL}/${deptId}/users/${userId}/level`, {
+            // One PUT: level + position together, so a promotion changes
+            // both in a single employment-history row (Backend validates
+            // the position and records history + audit).
+            const payload = { user_level: newLevel, position_id: newPositionId || null };
+            if (reason) payload.reason = reason;
+            const effectiveFrom = document.getElementById("actionEffectiveFrom").value;
+            if (effectiveFrom) payload.effective_from = effectiveFrom;
+            const response = await fetch(`${USER_API_URL}/${userId}`, {
                 method: "PUT", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ user_level: newLevel })
+                body: JSON.stringify(payload)
             });
             if (response.ok) {
                 closeActionModal();
                 await refreshUserList(deptId);
                 fetchDepartments();
-                showToast("Level changed successfully.", "success");
+                showToast("Employee updated successfully.", "success");
             } else {
                 window.showToast(await window.readServerError(response), "error");
             }
-        } catch(e) { console.error(e); window.showToast("Network error while removing the employee.", "error"); }
+        } catch(e) { console.error(e); window.showToast("Network error while updating the employee.", "error"); }
+        finally { setButtonLoading('actionBtn', false, "Confirm"); }
+    }
+
+    async function submitChangePosition() {
+        const userId = document.getElementById("actionUserId").value;
+        const deptId = document.getElementById("actionDeptId").value;
+        const newPositionId = document.getElementById("actionSelectValue").value;
+
+        setButtonLoading('actionBtn', true);
+        try {
+            // Same PUT /users/{id} position path as the Edit User modal:
+            // Backend validates the position against the department and
+            // records employment history + audit. Empty = clear.
+            const response = await fetch(`${USER_API_URL}/${userId}`, {
+                method: "PUT", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ position_id: newPositionId || null })
+            });
+            if (response.ok) {
+                closeActionModal();
+                await refreshUserList(deptId);
+                showToast("Position changed successfully.", "success");
+            } else {
+                window.showToast(await window.readServerError(response), "error");
+            }
+        } catch(e) { console.error(e); window.showToast("Network error while changing the position.", "error"); }
         finally { setButtonLoading('actionBtn', false, "Confirm"); }
     }
 
@@ -792,14 +1006,29 @@
         const userId = document.getElementById("actionUserId").value;
         const currentDeptId = document.getElementById("actionDeptId").value;
         const newDeptId = document.getElementById("actionSelectValue").value;
+        const newPositionId = document.getElementById("actionPositionValue").value;
+        const newLevel = document.getElementById("actionLevelValue").value;
+        const reason = document.getElementById("actionReasonValue").value.trim();
 
         if(!newDeptId) return window.showToast("Please select a target department.", "warning");
-        
+        if(!newPositionId) return window.showToast("Please select a position in the new department.", "warning");
+
         setButtonLoading('actionBtn', true);
         try {
-            const response = await fetch(`${API_BASE_URL}/transfer-user`, {
+            // One PUT: department + position + level together. The old
+            // position cannot stay behind (Backend strand guard), so a
+            // position in the new department is required above.
+            const payload = {
+                department_id: newDeptId,
+                position_id: newPositionId,
+                user_level: newLevel,
+            };
+            if (reason) payload.reason = reason;
+            const effectiveFrom = document.getElementById("actionEffectiveFrom").value;
+            if (effectiveFrom) payload.effective_from = effectiveFrom;
+            const response = await fetch(`${USER_API_URL}/${userId}`, {
                 method: "PUT", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ user_id: userId, old_department_id: currentDeptId, new_department_id: newDeptId })
+                body: JSON.stringify(payload)
             });
             if (response.ok) {
                 closeActionModal();

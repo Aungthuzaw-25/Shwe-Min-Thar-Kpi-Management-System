@@ -4,6 +4,7 @@ from app.database.connection import Base
 # 🌟 6. Audit & Auth Logs
 from app.models.audit_log import AuditLog
 from app.models.departed_identity import DepartedIdentity
+from app.models.user_employment_history import UserEmploymentHistory
 from app.models.report_download import (
     ReportDownload,
     ReportDownloadGrant,
@@ -54,6 +55,7 @@ __all__ = [
     'Base',
     'AuditLog',
     'DepartedIdentity',
+    'UserEmploymentHistory',
     'ReportDownload',
     'ReportDownloadGrant',
     'ReportGrantScope',
