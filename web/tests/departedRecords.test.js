@@ -63,6 +63,14 @@ describe("departed employee records hub", () => {
     expect(script).toContain("if (lockYear) loadYearStatus()");
   });
 
+  it("year-end gate labels/reasons are escaped before innerHTML (CodeQL #1)", () => {
+    // gate() is the single sink for every label (incl. the year one);
+    // reasons already pass through esc() at render.
+    expect(script).toContain("'</span><span>' + esc(label) + '</span></div>'");
+    expect(script).not.toContain("'</span><span>' + label + '</span></div>'");
+    expect(script).toContain("reasons.map(function (r) { return '· ' + esc(r); })");
+  });
+
   it("the offboard modal captures type, leaving date and reason", () => {
     expect(users).toContain('id="offboardModal"');
     expect(users).toContain('id="offboardStatus"');
