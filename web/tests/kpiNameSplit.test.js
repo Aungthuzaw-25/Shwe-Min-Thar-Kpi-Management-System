@@ -29,8 +29,8 @@ describe('KPI name split (Overview vs Manage)', () => {
     // label now lives in the records view title (JS view meta) and the
     // section heading inside the records panel.
     const js = read('static/js/superadmin-kpi.js');
-    expect(js).toContain("records: { title: 'Employee KPI Records · Manage'");
-    expect(kpis).toContain('>Employee KPI Records · Manage (Current Cycle)</h3>');
+    expect(js).toContain("records: { title: 'KPI Records (Edit)'");
+    expect(kpis).toContain('>KPI Records (Edit) — Current Cycle</h3>');
     expect(kpis).not.toContain('>Employee KPI Records (Current Cycle)</h3>');
   });
 

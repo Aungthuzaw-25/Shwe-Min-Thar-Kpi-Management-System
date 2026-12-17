@@ -146,7 +146,7 @@
                 <svg class="sidebar-submenu__chev ml-auto w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
             </a>
             <div id="sidebar-submenu-dashboard" class="sidebar-submenu"{% if active_page != 'dashboard' and active_page != 'employee_kpi_results' and active_page != 'department_kpi' %} hidden{% endif %}>
-                <a class="sidebar-submenu__row{% if active_page == 'dashboard' or active_page == 'employee_kpi_results' %} sidebar-submenu__row--active{% endif %}" href="{% if user_role == 'Super Admin' %}/superadmin/employee-kpi-results{% else %}/admin/dashboard#employeeResultsPanel{% endif %}" role="menuitem">Employee KPI Results · Overview</a>
+                <a class="sidebar-submenu__row{% if active_page == 'dashboard' or active_page == 'employee_kpi_results' %} sidebar-submenu__row--active{% endif %}" href="{% if user_role == 'Super Admin' %}/superadmin/employee-kpi-results{% else %}/admin/dashboard#employeeResultsPanel{% endif %}" role="menuitem">KPI Results (View)</a>
                 <a class="sidebar-submenu__row{% if active_page == 'department_kpi' %} sidebar-submenu__row--active{% endif %}" href="/superadmin/department-kpi" role="menuitem">Department KPI</a>
             </div>
             <!-- What's New: single top-level entry, all roles (NOT a submenu child) -->
@@ -188,7 +188,7 @@
             <div id="sidebar-submenu-permissions" class="sidebar-submenu"{% if active_page != 'permissions' %} hidden{% endif %}>
                 <a class="sidebar-submenu__row" href="/superadmin/permissions?view=roles" role="menuitem">Roles</a>
                 <a class="sidebar-submenu__row" href="/superadmin/permissions?view=users" role="menuitem">User Overrides</a>
-                <a class="sidebar-submenu__row" href="/superadmin/permissions?view=audit" role="menuitem">Audit</a>
+                <a class="sidebar-submenu__row" href="/superadmin/permissions?view=audit" role="menuitem">Permission Audit</a>
             </div>
 
             {% if user_role in ['Super Admin'] %}
@@ -213,8 +213,8 @@
             </a>
             <div id="sidebar-submenu-kpis" class="sidebar-submenu"{% if active_page != 'kpis' %} hidden{% endif %}>
                 <a class="sidebar-submenu__row" href="/superadmin/kpi?view=formulas" role="menuitem">Formula Workflow</a>
-                <a class="sidebar-submenu__row" href="/superadmin/kpi?view=records" role="menuitem">Employee KPI Records · Manage</a>
-                <a class="sidebar-submenu__row" href="/superadmin/kpi?view=settings" role="menuitem">Role Tracking</a>
+                <a class="sidebar-submenu__row" href="/superadmin/kpi?view=records" role="menuitem">KPI Records (Edit)</a>
+                <a class="sidebar-submenu__row" href="/superadmin/kpi?view=settings" role="menuitem">KPI On/Off by Level</a>
             </div>
 
             <!-- KPI Upload -->
@@ -239,7 +239,7 @@
 
             <!-- Reports -->
             <a href="/superadmin/reports" class="{% if active_page == 'reports' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
-                <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg> Reports
+                <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg> Departed Records
             </a>
 
             <div class="nav-group-label">Operations</div>

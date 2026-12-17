@@ -79,8 +79,8 @@ describe('KPIs page views (subpages, not tabs)', () => {
     expect(fn).toContain('setRecordsCount(records.length)');
   });
 
-  it('the Role Tracking form card keeps its own narrow width (readable form)', () => {
-    // Uncapping the page container must not widen Role Tracking:
+  it('the KPI On/Off by Level form card keeps its own narrow width (readable form)', () => {
+    // Uncapping the page container must not widen KPI On/Off by Level:
     // it is a form, so its max-w-4xl stays. (Assign Tasks, the other
     // max-w-4xl card, was removed with the SA assign view.)
     expect(page.match(/max-w-4xl mx-auto/g)).toHaveLength(1);
@@ -93,7 +93,7 @@ describe('KPIs page views (subpages, not tabs)', () => {
     expect(fn).toContain('setFormulaCount(formulas.length)');
   });
 
-  it('Role Tracking shows the department count (Users format)', () => {
+  it('KPI On/Off by Level shows the department count (Users format)', () => {
     expect(page).toContain('All departments <span id="deptCount">0</span>');
     const start = js.indexOf('async function loadDepartmentSettings()');
     const fn = js.slice(start, js.indexOf('async function saveDeptLevelSettings', start));
