@@ -161,12 +161,21 @@ async def review_task_l1(db: AsyncSession, task_id: UUID, payload: TaskReviewInp
         if payload.action == "REJECTED" and payload.deduction_rule:
             final_remarks = f"[KPI Deduction: {payload.deduction_rule}] {payload.comments}"
             
+        from app.modules.tasks.category_tag import resolve_deduction_rule_id
+
         review = TaskReview(
-            task_id=task.id, 
-            reviewer_id=current_user_id, 
-            reviewer_level="L1", 
+            task_id=task.id,
+            reviewer_id=current_user_id,
+            reviewer_level="L1",
             action=payload.action,
-            comments=final_remarks
+            comments=final_remarks,
+            deduction_rule_id=(
+                await resolve_deduction_rule_id(
+                    db, payload.deduction_rule, task.formula_id, task.category
+                )
+                if payload.action == "REJECTED"
+                else None
+            ),
         )
         db.add(review)
         status_msg = {
@@ -331,13 +340,22 @@ async def verify_task_l0(db: AsyncSession, task_id: UUID, payload: TaskReviewInp
         )
 
         final_remarks = _l0_review_remarks(payload)
+        from app.modules.tasks.category_tag import resolve_deduction_rule_id
+
         review = TaskReview(
-            task_id=task.id, 
-            reviewer_id=current_user_id, 
-            reviewer_level="L0", 
+            task_id=task.id,
+            reviewer_id=current_user_id,
+            reviewer_level="L0",
             action="VERIFIED" if payload.action == "APPROVED" else "REJECTED_OVERRIDE",
             comments=final_remarks,
-            is_verified_by_l0=True
+            is_verified_by_l0=True,
+            deduction_rule_id=(
+                await resolve_deduction_rule_id(
+                    db, payload.deduction_rule, task.formula_id, task.category
+                )
+                if payload.action == "REJECTED"
+                else None
+            ),
         )
         db.add(review)
         status_msg = _l0_status_message(payload.action)
