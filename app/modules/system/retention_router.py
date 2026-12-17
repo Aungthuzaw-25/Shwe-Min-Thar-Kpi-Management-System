@@ -425,8 +425,14 @@ async def backup_confirm(
 # ---------------------------------------------------------------------------
 
 
-async def _identity_payload(db: AsyncSession, identity: DepartedIdentity) -> dict:
-    records, completed_tasks = await rs.identity_counts(db, identity.id)
+async def _identity_payload(
+    db: AsyncSession,
+    identity: DepartedIdentity,
+    counts: tuple[dict[UUID, int], dict[UUID, int]] | None = None,
+) -> dict:
+    if counts is None:
+        counts = await rs.identity_counts_many(db, [identity.id])
+    records, completed_tasks = counts
     return {
         "id": str(identity.id),
         "original_user_id": str(identity.original_user_id),
@@ -434,13 +440,15 @@ async def _identity_payload(db: AsyncSession, identity: DepartedIdentity) -> dic
         "email": identity.email,
         "department_name": identity.department_name,
         "resigned_at": identity.resigned_at,
-        "kpi_records": records,
-        "completed_tasks": completed_tasks,
+        "kpi_records": records.get(identity.id, 0),
+        "completed_tasks": completed_tasks.get(identity.id, 0),
     }
 
 
 @router.get("/departed-identities")
 async def list_departed_identities(
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -450,9 +458,16 @@ async def list_departed_identities(
             select(DepartedIdentity)
             .where(DepartedIdentity.is_deleted.is_(False))
             .order_by(DepartedIdentity.created_at.desc())
+            .offset(offset)
+            .limit(limit)
         )
     ).scalars().all()
-    return [await _identity_payload(db, identity) for identity in identities]
+    # M4: one GROUP BY COUNT per table for the whole page, not 2
+    # COUNTs per identity (1+2N stmts).
+    counts = await rs.identity_counts_many(db, [identity.id for identity in identities])
+    return [
+        await _identity_payload(db, identity, counts) for identity in identities
+    ]
 
 
 @router.get("/departed-identities/{identity_id}")

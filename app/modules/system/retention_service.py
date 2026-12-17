@@ -518,21 +518,37 @@ async def purge_expired_task_snapshots(
 async def identity_counts(
     db: AsyncSession, identity_id: UUID
 ) -> tuple[int, int]:
-    records = (
-        await db.execute(
-            select(func.count(KPIRecord.id)).where(
-                KPIRecord.departed_identity_id == identity_id
-            )
-        )
-    ).scalar_one()
+    records, tasks = await identity_counts_many(db, [identity_id])
+    return records.get(identity_id, 0), tasks.get(identity_id, 0)
+
+
+async def identity_counts_many(
+    db: AsyncSession, identity_ids: list[UUID]
+) -> tuple[dict[UUID, int], dict[UUID, int]]:
+    """One GROUP BY COUNT per table for a batch of identities (M4):
+    the list endpoint used to pay 2 COUNTs per identity (1+2N)."""
     from app.modules.tasks.models.task import TaskStatus
 
-    tasks = (
+    if not identity_ids:
+        return {}, {}
+    record_rows = (
         await db.execute(
-            select(func.count(Task.id)).where(
-                Task.departed_identity_id == identity_id,
+            select(KPIRecord.departed_identity_id, func.count(KPIRecord.id))
+            .where(KPIRecord.departed_identity_id.in_(identity_ids))
+            .group_by(KPIRecord.departed_identity_id)
+        )
+    ).all()
+    task_rows = (
+        await db.execute(
+            select(Task.departed_identity_id, func.count(Task.id))
+            .where(
+                Task.departed_identity_id.in_(identity_ids),
                 Task.status == TaskStatus.COMPLETED,
             )
+            .group_by(Task.departed_identity_id)
         )
-    ).scalar_one()
-    return int(records), int(tasks)
+    ).all()
+    return (
+        {UUID(str(identity_id)): int(count) for identity_id, count in record_rows},
+        {UUID(str(identity_id)): int(count) for identity_id, count in task_rows},
+    )

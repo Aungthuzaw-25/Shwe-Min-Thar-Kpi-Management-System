@@ -170,7 +170,11 @@ class BulkKpiCalculationRequest(BaseModel):
     user_ids: list[UUID] | None = None
     start_date: datetime
     end_date: datetime
-    run_in_background: bool = False
+    # M6 (perf re-audit): background by default. The sync path
+    # (~14 stmts/user) already exceeds the 15 s web abort at ~30
+    # users; callers that still want a synchronous result pass
+    # run_in_background=false explicitly.
+    run_in_background: bool = True
     model_config = ConfigDict(from_attributes=True)
 
 # ---------------------------------------------------------
