@@ -73,6 +73,6 @@ describe('Formula Builder target direction', () => {
   it('keeps the suggestions feature intact on the same branch', () => {
     expect(js).toContain('kg-category-suggest');
     expect(js).toContain('SEED_CANONICAL_CATEGORIES');
-    expect(js).toContain('Excel ခေါင်းစဉ်နဲ့ အတိအကျ တိုက်စစ်ပါ');
+    expect(js).toContain('နာမည်အသစ် ဖြစ်နေတယ် — Excel template column အသစ် ဖြစ်လာမယ်');
   });
 });

@@ -54,6 +54,20 @@ const API_BASE = "/api/v1/kpi";
         setTimeout(() => toast.remove(), 4500);
     }
 
+    const MYANMAR_DIGITS = "၀၁၂၃၄၅၆၇၈၉";
+    function normalizeBuilderNumber(raw) {
+        let out = "";
+        let dotSeen = false;
+        for (const ch of String(raw ?? "")) {
+            const my = MYANMAR_DIGITS.indexOf(ch);
+            if (my !== -1) { out += String(my); continue; }
+            if (ch >= "0" && ch <= "9") { out += ch; continue; }
+            if (ch === "." && !dotSeen) { dotSeen = true; out += ch; continue; }
+            if (ch === "-" && out === "") { out += ch; continue; }
+        }
+        return out;
+    }
+
     function initializeKpiPage() {
         const formulaModal = document.getElementById("formulasModal");
         if (formulaModal && formulaModal.parentElement !== document.body) {
@@ -74,6 +88,35 @@ const API_BASE = "/api/v1/kpi";
         canonicalizeKpiViewUrl(kpiView);
         applyKpiView(kpiView);
         document.getElementById("createFormulaButton")?.addEventListener("click", openFormulasModal);
+
+        // Builder number fields are text inputs (inputmode=decimal):
+        // type="number" silently rejects Myanmar digits (၃၀), so a
+        // Burmese keyboard could not type a weight/count/deduct at
+        // all — only the spinner worked. Normalize on input instead:
+        // Myanmar digits become ASCII, one decimal point and a
+        // leading minus survive, everything else is dropped. Empty
+        // and partial values ("0.") stay while typing; save-time
+        // parseFloat validation is unchanged.
+        const applyNumberNormalization = (input) => {
+            const normalized = normalizeBuilderNumber(input.value);
+            if (normalized === input.value) return;
+            const caret = input.selectionStart ?? normalized.length;
+            const removedBeforeCaret = input.value.slice(0, caret).length
+                - normalizeBuilderNumber(input.value.slice(0, caret)).length;
+            input.value = normalized;
+            // The weight total listener ran before normalization.
+            if (input.classList.contains("cat-weight")) updateTotalWeightIndicator();
+            const pos = Math.max(0, caret - removedBeforeCaret);
+            try { input.setSelectionRange(pos, pos); } catch (e) { /* noop */ }
+        };
+        document.getElementById("categoriesContainer")?.addEventListener("input", (event) => {
+            const input = event.target.closest?.(".cat-weight, .rule-val, .rule-score");
+            if (input) applyNumberNormalization(input);
+        });
+        // Same Myanmar-digit fix for the intervention value field.
+        document.getElementById("intervValue")?.addEventListener("input", (event) => {
+            applyNumberNormalization(event.currentTarget);
+        });
 
         // Category-name suggestions: rows are built dynamically, so wire
         // by delegation on the container. Timeliness inputs are readonly
@@ -1047,7 +1090,7 @@ const API_BASE = "/api/v1/kpi";
             : `<input type="text" id="cat_name_${cId}" class="cat-name w-full bg-slate-50 border border-slate-200 p-3 sm:p-4 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none transition-all shadow-inner kg-control" placeholder="e.g. Sales Performance" value="${nameVal}">`;
         const nameHintHtml = isTimeliness
             ? ''
-            : `<p class="kg-category-hint">Excel ခေါင်းစဉ်နဲ့ အတိအကျ တူရမယ် (အကြီး/အသေး + space ကွာတာ ရတယ်)</p>`;
+            : `<p class="kg-category-hint">ဒီနာမည်က Excel template column ဖြစ်လာမယ် (အကြီး/အသေး + space ကွာတာ ရတယ်)</p>`;
         // Direction selector: TARGET only (DEDUCTION ignores direction).
         // data-original holds the stored direction, or "" when the
         // category has none (legacy or brand-new). data-loaded marks
@@ -1087,7 +1130,7 @@ const API_BASE = "/api/v1/kpi";
                     <div class="kg-category-weight-field">
                         <label for="cat_weight_${cId}" class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Weight <span class="text-red-500">*</span></label>
                         <div class="relative kg-weight-input-wrap">
-                            <input type="number" id="cat_weight_${cId}" class="cat-weight w-full bg-slate-50 border border-slate-200 p-3 sm:p-4 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none pr-8 transition-all shadow-inner kg-control kg-weight-input" placeholder="0" value="${weightVal}">
+                            <input type="text" inputmode="decimal" autocomplete="off" id="cat_weight_${cId}" class="cat-weight w-full bg-slate-50 border border-slate-200 p-3 sm:p-4 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none pr-8 transition-all shadow-inner kg-control kg-weight-input" placeholder="0" value="${weightVal}">
                             <span class="absolute right-3 top-3 sm:top-4 text-xs sm:text-sm font-bold text-slate-400 kg-weight-suffix">%</span>
                         </div>
                     </div>
@@ -1158,8 +1201,9 @@ const API_BASE = "/api/v1/kpi";
             <div id="${dId}" class="ded-block bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm relative animate-fade-in-up kg-metric-card">
                 <div class="kg-metric-controls">
                     <label class="kg-field kg-metric-name-field" for="input_name_${dId}">
-                        <span class="kg-metric-label" id="label_name_${dId}">Metric Name <span class="normal-case font-semibold text-blue-500 ml-1">(Must match Excel)</span></span>
+                        <span class="kg-metric-label" id="label_name_${dId}">Metric Name</span>
                         <input type="text" id="input_name_${dId}" class="ded-name w-full bg-slate-50 border border-slate-200 p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none transition-colors kg-control" placeholder="${typeVal === 'percentage' ? 'e.g. Accuracy...' : 'e.g. Absences...'}" value="${nameVal}">
+                        <p class="kg-category-hint">This name becomes the Excel template column</p>
                     </label>
                     <label class="kg-field kg-metric-type-field">
                         <span class="kg-metric-label">Metric Type</span>
@@ -1230,9 +1274,9 @@ const API_BASE = "/api/v1/kpi";
                         <svg class="h-2.5 w-2.5 sm:h-3 sm:w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
                     </div>
                 </div>
-                <input type="number" step="0.1" aria-label="Condition threshold" class="rule-val w-16 sm:w-24 bg-slate-50 border border-slate-200 p-1.5 sm:p-2 text-xs sm:text-sm font-black text-center text-slate-800 rounded-lg focus:bg-white focus:outline-none focus:border-blue-500 shadow-inner kg-control kg-rule-number" placeholder="${placeholderText}" value="${valVal}">
+                <input type="text" inputmode="decimal" autocomplete="off" aria-label="Condition threshold" class="rule-val w-16 sm:w-24 bg-slate-50 border border-slate-200 p-1.5 sm:p-2 text-xs sm:text-sm font-black text-center text-slate-800 rounded-lg focus:bg-white focus:outline-none focus:border-blue-500 shadow-inner kg-control kg-rule-number" placeholder="${placeholderText}" value="${valVal}">
                 <span class="condition-unit text-[10px] sm:text-xs font-bold text-slate-600">${unitText}</span>
-                <input type="number" step="0.1" max="5.0" min="0" aria-label="Deduction score" class="rule-score w-16 sm:w-24 bg-red-50 border border-red-200 text-red-700 font-black text-center p-1.5 sm:p-2 text-xs sm:text-sm rounded-lg focus:bg-white focus:outline-none focus:border-red-500 shadow-inner kg-control kg-rule-number" placeholder="1.0" value="${scoreVal}">
+                <input type="text" inputmode="decimal" autocomplete="off" aria-label="Deduction score" class="rule-score w-16 sm:w-24 bg-red-50 border border-red-200 text-red-700 font-black text-center p-1.5 sm:p-2 text-xs sm:text-sm rounded-lg focus:bg-white focus:outline-none focus:border-red-500 shadow-inner kg-control kg-rule-number" placeholder="1.0" value="${scoreVal}">
                 <span class="text-[10px] sm:text-xs font-bold text-slate-600 hidden sm:inline">points.</span>
                 <button type="button" class="rule-remove text-slate-300 hover:text-red-500 p-1.5 rounded-lg hover:bg-red-50 transition-colors sm:opacity-0 group-hover:opacity-100" title="Remove condition" aria-label="Remove condition">
                     <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -1388,9 +1432,9 @@ const API_BASE = "/api/v1/kpi";
         }
 
         // Soft warning only, never a block: a name that matches neither
-        // the suggestion list nor any known category will not match the
-        // Excel header at calculation time (the engine standardizes
-        // case/whitespace only, not wording). Warn only when the server
+        // the suggestion list nor any known category is a brand-new
+        // name: it becomes a new Excel template column (headers are
+        // generated from formula names). Warn only when the server
         // list actually loaded, so a failed fetch never false-alarms.
         await loadCategorySuggestions();
         if (categorySuggestionsFromServer && Array.isArray(categorySuggestions)) {
@@ -1399,12 +1443,12 @@ const API_BASE = "/api/v1/kpi";
                 .map((cat) => String(cat.name || '').trim())
                 .filter((name) => name && !isSystemTimelinessCategoryName(name) && !knownKeys.has(standardizeCategoryName(name))))];
             if (unknownNames.length) {
-                showToast(`Excel ခေါင်းစဉ်နဲ့ အတိအကျ တိုက်စစ်ပါ: ${unknownNames.join(', ')}`, 'warning');
+                showToast(`နာမည်အသစ် ဖြစ်နေတယ် — Excel template column အသစ် ဖြစ်လာမယ်: ${unknownNames.join(', ')}`, 'warning');
             }
         }
 
         // Same soft warning for rule (metric) names: a name matching no
-        // known rule in any group will not match the Excel header. The
+        // known rule in any group becomes a new template column. The
         // known set is flat across groups — the chips are contextual,
         // but validity is the name itself. Timeliness metrics are
         // system-driven and never warned. Warn only, never blocks.
@@ -1421,7 +1465,7 @@ const API_BASE = "/api/v1/kpi";
                         .filter((name) => name && !knownRuleKeys.has(standardizeCategoryName(name))),
             ))];
             if (unknownRules.length) {
-                showToast(`Excel ခေါင်းစဉ်နဲ့ အတိအကျ တိုက်စစ်ပါ: ${unknownRules.join(', ')}`, 'warning');
+                showToast(`နာမည်အသစ် ဖြစ်နေတယ် — Excel template column အသစ် ဖြစ်လာမယ်: ${unknownRules.join(', ')}`, 'warning');
             }
         }
 
