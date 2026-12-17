@@ -26,7 +26,7 @@ describe('Formula Builder category suggestions', () => {
     expect(js).toContain('kg-category-suggest');
     expect(js).toContain('kg-suggest-chip');
     expect(js).toContain('data-suggest-name');
-    expect(js).toContain('Excel ခေါင်းစဉ်နဲ့ အတိအကျ တူရမယ် (အကြီး/အသေး + space ကွာတာ ရတယ်)');
+    expect(js).toContain('ဒီနာမည်က Excel template column ဖြစ်လာမယ် (အကြီး/အသေး + space ကွာတာ ရတယ်)');
     // Chips are wired by delegated addEventListener, never inline onclick.
     const renderAt = js.indexOf('function renderCategorySuggestions');
     expect(js.slice(renderAt, renderAt + 1200)).not.toContain('onclick=');
@@ -34,7 +34,7 @@ describe('Formula Builder category suggestions', () => {
 
   it('warns on save for unknown names without blocking the save', () => {
     const saveAt = js.indexOf('async function saveFormula()');
-    const warnAt = js.indexOf('Excel ခေါင်းစဉ်နဲ့ အတိအကျ တိုက်စစ်ပါ', saveAt);
+    const warnAt = js.indexOf('နာမည်အသစ် ဖြစ်နေတယ် — Excel template column အသစ် ဖြစ်လာမယ်', saveAt);
     const fetchAt = js.indexOf('const fId = document.getElementById("fId").value', saveAt);
     expect(warnAt).toBeGreaterThan(-1);
     expect(warnAt).toBeLessThan(fetchAt);
