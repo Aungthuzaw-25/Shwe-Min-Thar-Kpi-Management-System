@@ -32,7 +32,7 @@ async def create_target(
     db: AsyncSession = Depends(get_db), 
     current_user: User = Depends(get_current_user)
 ):
-    enforce_permission(current_user, "kpi.edit")
+    enforce_permission(current_user, "kpi.target.edit")
     try:
         if payload.department_id:
             await enforce_department_scope(db, current_user, payload.department_id)
@@ -120,7 +120,7 @@ async def delete_target(
     db: AsyncSession = Depends(get_db), 
     current_user: User = Depends(get_current_user)
 ):
-    enforce_permission(current_user, "kpi.edit")
+    enforce_permission(current_user, "kpi.target.edit")
     try:
         # 🌟 FIX: Fetch only active target using select
         stmt = select(Target).where(Target.id == target_id, Target.is_deleted == False)

@@ -47,7 +47,7 @@ def _human_range(start: datetime, end_exclusive: datetime) -> str:
 )
 async def create_kpi_period(payload: KPIPeriodCreate, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Initialize a new KPI evaluation cycle (e.g., Q3 2026 or August 2026)"""
-    enforce_permission(current_user, "kpi.create")
+    enforce_permission(current_user, "kpi.period.create")
     data = payload.model_dump()
 
     try:
@@ -155,7 +155,7 @@ async def update_period_status(
     current_user: User = Depends(get_current_user)
 ):
     """Transition a period's state (e.g., DRAFT -> OPEN -> FINALIZED -> LOCKED)"""
-    enforce_permission(current_user, "kpi.edit")
+    enforce_permission(current_user, "kpi.period.edit")
     return await period_service.change_period_status(
         db,
         period_id,
@@ -183,7 +183,7 @@ async def delete_kpi_period(
     current_user: User = Depends(get_current_user)
 ):
     """Delete a KPI period ONLY if it is in DRAFT status"""
-    enforce_permission(current_user, "kpi.edit")
+    enforce_permission(current_user, "kpi.period.edit")
     # 1. ရှာဖွေခြင်း
     stmt = select(KPIPeriod).where(KPIPeriod.id == period_id, KPIPeriod.is_deleted == False)
     result = await db.execute(stmt)

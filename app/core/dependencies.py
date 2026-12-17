@@ -20,6 +20,20 @@ from app.modules.users.models import Role, User, UserPermissionOverride
 SUPER_ADMIN_ROLE = "Super Admin"
 GLOBAL_SCOPE_ROLES = {"Super Admin", "HR"}
 LEVEL_RESTRICTED_TASK_PERMISSIONS = {"tasks.approve", "tasks.reject", "tasks.return"}
+# Granular split (2026-12-17): coarse parent codes split into child
+# codes. A child check also honors the parent grant/override, so
+# existing role grants and user overrides keep working unchanged;
+# defaults grant children to exactly the parent's current holders.
+PERMISSION_PARENTS = {
+    "kpi.formula.create": "kpi.create",
+    "kpi.period.create": "kpi.create",
+    "kpi.action_plan.create": "kpi.create",
+    "kpi.upload": "kpi.create",
+    "kpi.formula.edit": "kpi.edit",
+    "kpi.period.edit": "kpi.edit",
+    "kpi.target.edit": "kpi.edit",
+    "kpi.action_plan.edit": "kpi.edit",
+}
 ACCESS_DENIED_MESSAGE = "Access Denied. You do not have permission to perform this action."
 
 
@@ -204,6 +218,11 @@ def has_effective_permission(
     matching = _matching_permission_overrides(
         user, permission_code, owner_id=owner_id, department_id=department_id
     )
+    parent_code = PERMISSION_PARENTS.get(permission_code)
+    if parent_code:
+        matching = matching + _matching_permission_overrides(
+            user, parent_code, owner_id=owner_id, department_id=department_id
+        )
 
     # A deny is stronger than every role grant (and than an allow at another
     # scope), which makes accidental data exposure fail closed.
@@ -212,7 +231,9 @@ def has_effective_permission(
     if any(override.allowed is True for override in matching):
         return True
 
-    if not _has_role_permission(user, permission_code):
+    if not _has_role_permission(user, permission_code) and not (
+        parent_code and _has_role_permission(user, parent_code)
+    ):
         return False
 
     # L0/L1 can review the department workflow; L2 remains a submitter.

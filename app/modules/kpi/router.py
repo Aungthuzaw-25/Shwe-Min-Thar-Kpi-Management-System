@@ -80,7 +80,7 @@ ROLE_SUPER_ADMIN = "Super Admin"
 # I1: ROLE_LEVEL_* constants deleted with the dead role names they
 # carried — L0/L1 are membership levels, checked via user_departments.
 ERR_FORMULA_NOT_FOUND = "Formula not found."
-PERM_KPI_EDIT = "kpi.edit"
+PERM_KPI_EDIT = "kpi.formula.edit"
 PERM_KPI_VIEW = "kpi.view"
 PERM_KPI_DELETE = "kpi.delete"
 ERR_KPI_RECORD_NOT_FOUND = "KPI Record not found."
@@ -315,7 +315,7 @@ async def create_kpi_formula(
     db: AsyncSession = Depends(get_db), 
     current_user: User = Depends(get_current_user)
 ):
-    enforce_permission(current_user, "kpi.create")
+    enforce_permission(current_user, "kpi.formula.create")
     await enforce_department_scope(db, current_user, payload.department_id)
     try:
         # kpi.create is already enforced above, so auto-creating a
@@ -342,7 +342,7 @@ async def edit_kpi_formula(
     try:
         # Auto-creating a missing month needs kpi.create separately;
         # without it the resolver reports the missing months instead.
-        can_create = has_effective_permission(current_user, "kpi.create")
+        can_create = has_effective_permission(current_user, "kpi.formula.create")
         updated = await kpi_service.update_kpi_formula(
             db, formula_id, payload, can_create_periods=can_create
         )
@@ -467,7 +467,7 @@ async def set_formula_periods(
     formula = await _load_formula_in_scope(db, current_user, formula_id)
     if not formula:
         raise HTTPException(status_code=404, detail=ERR_FORMULA_NOT_FOUND)
-    can_create = has_effective_permission(current_user, "kpi.create")
+    can_create = has_effective_permission(current_user, "kpi.formula.create")
     resolved = await _resolve_payload_periods(
         db, payload, can_create_periods=can_create
     )
@@ -530,7 +530,7 @@ async def revive_kpi_formula(
         raise HTTPException(status_code=404, detail=ERR_FORMULA_NOT_FOUND)
     if formula.closed_at is None:
         raise HTTPException(status_code=400, detail="This formula is not closed, so it cannot be revived.")
-    can_create = has_effective_permission(current_user, "kpi.create")
+    can_create = has_effective_permission(current_user, "kpi.formula.create")
     resolved = await _resolve_payload_periods(
         db, payload, can_create_periods=can_create
     )
