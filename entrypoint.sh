@@ -98,10 +98,16 @@ fi
 # ==========================================
 # 3. Idempotent Initial Data
 # ==========================================
-if [[ "${ENV:-}" == "production" && "${ALLOW_PROD_SEED:-}" != "true" ]]; then
-    echo "⛔ Step 3: Database seed refused in production (ALLOW_PROD_SEED is not 'true'). Skipping seed; the seed itself also refuses a direct production run without that flag."
-elif [[ "${SKIP_DATABASE_SEED:-false}" == "true" ]]; then
+# The FULL seed is refused in production (it would create demo
+# departments/users/formulas); the what's-new launch entries are
+# still seeded there via the prod-safe whats-new-only path, which
+# inserts nothing else and is idempotent by title.
+if [[ "${SKIP_DATABASE_SEED:-false}" == "true" ]]; then
     echo "⏭️  Step 3: Database seed disabled for this environment."
+elif [[ "${ENV:-}" == "production" && "${ALLOW_PROD_SEED:-}" != "true" ]]; then
+    echo "⛔ Step 3: Full database seed refused in production (ALLOW_PROD_SEED is not 'true'); seeding what's-new entries only."
+    python -m app.database.seed --whats-new-only
+    echo "✅ What's-new entries seeded."
 else
     echo "🌱 Step 3: Running idempotent database initialization..."
     python -m app.database.seed
