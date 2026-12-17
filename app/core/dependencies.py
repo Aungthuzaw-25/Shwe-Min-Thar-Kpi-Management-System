@@ -325,7 +325,10 @@ async def _load_authentication_state(
                 UserDepartment.department
             ),
         )
-        .where(User.email == email)
+        # Identity binding: the token's user_id AND email must match
+        # the same account — loading by email alone lets a reused
+        # email inherit the previous owner's live session.
+        .where(User.id == session_user_id, User.email == email)
     )
     result = await db.execute(stmt)
     row = result.unique().one_or_none()

@@ -194,7 +194,8 @@ async def review_task_batch(
     action: str,
     comments: str,
     next_reviewer_id: uuid.UUID | None = None,
-    deduction_rule: str | None = None
+    deduction_rule: str | None = None,
+    commit: bool = True
 ) -> SubmissionBatch:
     stmt = select(SubmissionBatch).options(joinedload(SubmissionBatch.tasks)).where(SubmissionBatch.id == batch_id)
     result = await db.execute(stmt)
@@ -207,6 +208,15 @@ async def review_task_batch(
     q_stmt = select(ApprovalQueue).where(ApprovalQueue.batch_id == batch_id, ApprovalQueue.reviewer_id == reviewer_id)
     q_result = await db.execute(q_stmt)
     current_queue = q_result.scalar_one_or_none()
+
+    # Authorization (security fix): only the reviewer holding the
+    # pending queue for this batch may decide it — matching the
+    # per-task paths. Unassigned or cross-department callers are
+    # rejected before any task is touched.
+    if current_queue is None or (current_queue.pending_count or 0) <= 0:
+        raise PermissionError(
+            "You are not the assigned reviewer for this batch."
+        )
 
     try:
         passed_count = 0
@@ -239,14 +249,20 @@ async def review_task_batch(
         else:
             batch.status = action
 
-        await db.commit()
-
-        await _notify_batch_review(db, batch, reviewer_level, action, next_reviewer_id)
+        if commit:
+            await db.commit()
+            await _notify_batch_review(db, batch, reviewer_level, action, next_reviewer_id)
+        else:
+            # Caller owns the transaction: approval + KPI recalc
+            # commit atomically; notification after caller commit is
+            # the caller's job via _notify_batch_review.
+            await db.flush()
 
         return batch
 
     except Exception as e:
-        await db.rollback()
+        if commit:
+            await db.rollback()
         raise e
 
 async def get_task_timeline(db: AsyncSession, task_id: uuid.UUID):

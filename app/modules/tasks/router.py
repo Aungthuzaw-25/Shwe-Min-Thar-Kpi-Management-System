@@ -1181,6 +1181,7 @@ async def _process_batch_review_task(
         user_id=target_kpi_user_id,
         department_id=target_kpi_dept,
         target_date=target_date,
+        commit=False,
     )
     recalculated_dates.add(unique_key)
 
@@ -1199,10 +1200,12 @@ async def review_task_batch_api(batch_id: UUID, payload: BatchReviewRequest, db:
         user_level = ud.user_level if ud else None
         _validate_batch_review_payload(user_level, payload)
 
+        # Atomic: batch decision + KPI recalculation commit together
+        # (security fix — no approved-but-not-recalculated state).
         batch = await workflow_repo.review_task_batch(
-            db=db, batch_id=batch_id, reviewer_id=current_user.id, reviewer_level=user_level, 
+            db=db, batch_id=batch_id, reviewer_id=current_user.id, reviewer_level=user_level,
             action=payload.action, comments=payload.comments, next_reviewer_id=payload.next_reviewer_id,
-            deduction_rule=payload.deduction_rule
+            deduction_rule=payload.deduction_rule, commit=False
         )
         
         stmt = select(Task).options(
@@ -1217,7 +1220,15 @@ async def review_task_batch_api(batch_id: UUID, payload: BatchReviewRequest, db:
             )
                 
         await db.commit()
+        # QA fix: notifications run after the atomic commit (the
+        # commit=False path in workflow_repo skips them).
+        await workflow_repo._notify_batch_review(
+            db, batch, user_level, payload.action, payload.next_reviewer_id
+        )
         return BatchSubmitResponse(batch_id=batch.id, total_tasks=batch.total_tasks, status=batch.status, message=f"Batch အတွင်းရှိ Task များအားလုံးကို {payload.action} ပြုလုပ်ပြီးပါပြီ။")
+    except PermissionError as e:
+        await db.rollback()
+        raise HTTPException(status_code=403, detail=str(e))
     except ValueError as e:
         await db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
