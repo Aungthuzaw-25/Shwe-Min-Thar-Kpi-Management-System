@@ -434,11 +434,8 @@ async def _build_upload_rows(
     workbook: ParsedWorkbook | Any,
     db: AsyncSession,
     current_user: User,
-    period: KPIPeriod | None = None,
-) -> tuple[list[ValidatedUploadRow] | list[dict[str, Any]], list[str]]:
-    if period is None:
-        return await _build_legacy_upload_rows(workbook, db, current_user)
-
+    period: KPIPeriod,
+) -> tuple[list[ValidatedUploadRow], list[str]]:
     return await _build_period_upload_rows(workbook, db, current_user, period)
 
 
@@ -737,31 +734,6 @@ async def _build_period_upload_rows(
     return validated_rows, errors
 
 
-async def _build_legacy_upload_rows(
-    dataframe: Any, db: AsyncSession, current_user: User
-) -> tuple[list[dict[str, Any]], list[str]]:
-    department_ids = await get_authorized_department_ids(db, current_user)
-    users = (
-        await db.execute(_scoped_active_users_statement(department_ids))
-    ).scalars().all()
-    user_by_email = {
-        str(email).strip().casefold(): user_id
-        for user_id, email in users
-        if email
-    }
-    rows: list[dict[str, Any]] = []
-    errors: list[str] = []
-    for row_number, (_, values) in enumerate(dataframe.iterrows(), start=2):
-        email_value = values.get("Email")
-        email = str(email_value).strip().casefold() if email_value else ""
-        user_id = user_by_email.get(email)
-        if user_id is None:
-            errors.append(
-                f"Row {row_number}: Active user with email '{email}' not found."
-            )
-            continue
-        rows.append({"user_id": user_id})
-    return rows, errors
 
 
 def _scoped_active_users_statement(

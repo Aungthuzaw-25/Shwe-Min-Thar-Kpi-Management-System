@@ -41,7 +41,7 @@ describe('Department KPI page', () => {
   });
 
   it('adds the Dashboard submenu with Overview above Department KPI', () => {
-    const overviewAt = base.indexOf('Employee KPI Results · Overview');
+    const overviewAt = base.indexOf('KPI Results (View)');
     const deptAt = base.indexOf('/superadmin/department-kpi');
     expect(overviewAt).toBeGreaterThan(-1);
     expect(deptAt).toBeGreaterThan(-1);

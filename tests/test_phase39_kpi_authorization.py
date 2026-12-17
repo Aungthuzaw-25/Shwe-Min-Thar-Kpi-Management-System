@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 from uuid import uuid4
 
-import pandas as pd
 import pytest
 from fastapi import HTTPException
 
@@ -342,23 +341,6 @@ async def test_calculation_targets_are_scoped_and_reject_mixed_department_ids(mo
     monkeypatch.setattr(kpi_router, "get_authorized_department_ids", lambda *_: _async_value(None))
     assert set(await kpi_router._authorized_active_user_ids(session, _user("Super Admin"))) == {user_a, user_b}
 
-
-@pytest.mark.asyncio
-async def test_upload_rows_reject_out_of_scope_employee_and_allow_global_super_admin(monkeypatch):
-    user_a, user_b = uuid4(), uuid4()
-    dataframe = pd.DataFrame({"Email": ["a@example.com", "b@example.com"], "Metric": [1, 2]})
-    session = _Session([(user_a, "a@example.com")])
-
-    monkeypatch.setattr(upload_router, "get_authorized_department_ids", lambda *_: _async_value({str(uuid4())}))
-    rows, errors = await upload_router._build_upload_rows(dataframe, session, _user("Admin"))
-    assert [row["user_id"] for row in rows] == [user_a]
-    assert errors == ["Row 3: Active user with email 'b@example.com' not found."]
-
-    session.values = [(user_a, "a@example.com"), (user_b, "b@example.com")]
-    monkeypatch.setattr(upload_router, "get_authorized_department_ids", lambda *_: _async_value(None))
-    rows, errors = await upload_router._build_upload_rows(dataframe, session, _user("Super Admin"))
-    assert {row["user_id"] for row in rows} == {user_a, user_b}
-    assert errors == []
 
 
 def test_export_display_uses_only_the_admins_delegated_membership():

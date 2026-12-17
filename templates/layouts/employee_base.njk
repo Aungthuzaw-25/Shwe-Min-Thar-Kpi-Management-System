@@ -116,45 +116,30 @@
         </div>
 
         <nav class="flex-1 py-8 px-5 space-y-2 overflow-y-auto custom-scrollbar">
-            <!-- L0 NAVIGATION -->
+            <!-- LEVEL NAVIGATION (one block; labels vary by level) -->
             {% if user_level in ['L0', 'Level 0'] %}
-                <div class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3 px-3">Director Operations</div>
-                <a href="/dashboard" class="sidebar-link flex items-center px-4 py-3.5 text-sm font-bold rounded-xl {% if active_page == 'dashboard' %}active{% else %}text-slate-300{% endif %}">
-                    <svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-                    Department Overview
-                </a>
-                {% if (permission_map['tasks.view'] if permission_map['tasks.view'] is defined else False) %}
-                <a href="/tasks" class="sidebar-link flex items-center px-4 py-3.5 text-sm font-bold rounded-xl {% if active_page == 'tasks' %}active{% else %}text-slate-300{% endif %}">
-                    <svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                    Final Authorizations
-                </a>
-                {% endif %}
-            <!-- L1 NAVIGATION -->
+                {% set nav_heading = 'Director Operations' %}
+                {% set nav_dashboard = 'Department Overview' %}
+                {% set nav_tasks = 'Final Authorizations' %}
             {% elif user_level in ['L1', 'Level 1'] %}
-                <div class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3 px-3">Team Supervisor</div>
-                <a href="/dashboard" class="sidebar-link flex items-center px-4 py-3.5 text-sm font-bold rounded-xl {% if active_page == 'dashboard' %}active{% else %}text-slate-300{% endif %}">
-                    <svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-                    Team Dashboard
-                </a>
-                {% if (permission_map['tasks.view'] if permission_map['tasks.view'] is defined else False) %}
-                <a href="/tasks" class="sidebar-link flex items-center px-4 py-3.5 text-sm font-bold rounded-xl {% if active_page == 'tasks' %}active{% else %}text-slate-300{% endif %}">
-                    <svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                    Review Submissions
-                </a>
-                {% endif %}
-            <!-- L2 NAVIGATION -->
+                {% set nav_heading = 'Team Supervisor' %}
+                {% set nav_dashboard = 'Team Dashboard' %}
+                {% set nav_tasks = 'Review Submissions' %}
             {% else %}
-                <div class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3 px-3">Personal Workspace</div>
-                <a href="/dashboard" class="sidebar-link flex items-center px-4 py-3.5 text-sm font-bold rounded-xl {% if active_page == 'dashboard' %}active{% else %}text-slate-300{% endif %}">
-                    <svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-                    My Performance
-                </a>
-                {% if (permission_map['tasks.view'] if permission_map['tasks.view'] is defined else False) %}
-                <a href="/tasks" class="sidebar-link flex items-center px-4 py-3.5 text-sm font-bold rounded-xl {% if active_page == 'tasks' %}active{% else %}text-slate-300{% endif %}">
-                    <svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                    Submit KPI Task
-                </a>
-                {% endif %}
+                {% set nav_heading = 'Personal Workspace' %}
+                {% set nav_dashboard = 'My Performance' %}
+                {% set nav_tasks = 'Submit KPI Task' %}
+            {% endif %}
+            <div class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-3 px-3">{{ nav_heading }}</div>
+            <a href="/dashboard" class="sidebar-link flex items-center px-4 py-3.5 text-sm font-bold rounded-xl {% if active_page == 'dashboard' %}active{% else %}text-slate-300{% endif %}">
+                <svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
+                {{ nav_dashboard }}
+            </a>
+            {% if (permission_map['tasks.view'] if permission_map['tasks.view'] is defined else False) %}
+            <a href="/tasks" class="sidebar-link flex items-center px-4 py-3.5 text-sm font-bold rounded-xl {% if active_page == 'tasks' %}active{% else %}text-slate-300{% endif %}">
+                {% if user_level in ['L0', 'Level 0'] %}<svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>{% else %}<svg class="w-5 h-5 mr-3 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>{% endif %}
+                {{ nav_tasks }}
+            </a>
             {% endif %}
 
             <!-- SHARED ACCOUNT MENU -->

@@ -217,8 +217,8 @@ const API_BASE = "/api/v1/kpi";
     const KPI_DEFAULT_VIEW = 'formulas';
     const KPI_VIEWS = {
         formulas: { title: 'Formula Workflow', subtitle: 'Formulas and their categories, weights, and deduction rules.', panel: 'formulas-tab' },
-        records: { title: 'Employee KPI Records · Manage', subtitle: 'Current-cycle KPI records, scores, and grades.', panel: 'records-tab' },
-        settings: { title: 'Role Tracking', subtitle: 'KPI generation switches per role level and department.', panel: 'settings-tab' },
+        records: { title: 'KPI Records (Edit)', subtitle: 'Current-cycle KPI records, scores, and grades.', panel: 'records-tab' },
+        settings: { title: 'KPI On/Off by Level', subtitle: 'KPI generation switches per role level and department.', panel: 'settings-tab' },
     };
     function resolveKpiView() {
         const params = new URLSearchParams(window.location.search);

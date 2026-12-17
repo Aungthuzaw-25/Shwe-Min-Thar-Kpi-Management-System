@@ -328,7 +328,7 @@ function showConfirm(title, body) {
 const PERM_VIEWS = {
     roles: { title: 'Role Matrix', subtitle: 'Role defaults: what each role may do.', panel: 'rolesPanel' },
     users: { title: 'User Overrides', subtitle: 'Per-user permission overrides on top of role defaults.', panel: 'usersPanel' },
-    audit: { title: 'Audit History', subtitle: 'Permission changes, newest first.', panel: 'auditPanel' },
+    audit: { title: 'Permission Audit', subtitle: 'Permission changes, newest first.', panel: 'auditPanel' },
 };
 function resolvePermView() {
     const params = new URLSearchParams(window.location.search);

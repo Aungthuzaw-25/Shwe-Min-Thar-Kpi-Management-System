@@ -77,7 +77,7 @@ describe('Employee KPI results standalone page', () => {
     expect(base).toContain("/admin/dashboard#employeeResultsPanel");
     expect(base).not.toContain('/superadmin/dashboard#employeeResultsSection');
     expect(base).toContain("active_page == 'employee_kpi_results'");
-    const overviewAt = base.indexOf('Employee KPI Results · Overview');
+    const overviewAt = base.indexOf('KPI Results (View)');
     const deptAt = base.indexOf('/superadmin/department-kpi');
     expect(overviewAt).toBeGreaterThan(-1);
     expect(overviewAt).toBeLessThan(deptAt);
