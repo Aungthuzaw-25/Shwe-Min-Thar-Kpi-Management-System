@@ -42,8 +42,11 @@ class Task(BaseModel):
     description = Column(Text, nullable=True)
     
     # 🌟 Weighted KPI အတွက် Admin သတ်မှတ်ထားသော Category 
-    category = Column(String(100), nullable=True, index=True) 
+    category = Column(String(100), nullable=True, index=True)
     category_id = Column(UUID(as_uuid=True), ForeignKey('kpi_categories.id', ondelete=SET_NULL), nullable=True, index=True)
+    # Formula the category was picked from (Stage 1 tag): rename-safe
+    # link; NULL when ambiguous or legacy.
+    formula_id = Column(UUID(as_uuid=True), ForeignKey('kpi_formulas.id', ondelete=SET_NULL), nullable=True, index=True)
     
     status = Column(SQLEnum(TaskStatus), default=TaskStatus.DRAFT, nullable=False, index=True)
     

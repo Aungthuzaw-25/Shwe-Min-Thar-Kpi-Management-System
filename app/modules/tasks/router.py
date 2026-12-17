@@ -611,6 +611,12 @@ async def create_new_task(payload: TaskCreate, db: AsyncSession = Depends(get_db
         task_data['assigner_id'] = current_user.id
         task_data['owner_id'] = target_user_id
         task_data['status'] = TaskStatus.DRAFT
+        # Stage 1 tag: structured category + formula link.
+        from app.modules.tasks.category_tag import resolve_task_tag
+
+        task_data['category_id'], task_data['formula_id'] = await resolve_task_tag(
+            db, target_user_id, task_data.get('category'), payload.formula_id
+        )
         
         task = await task_repo.create_task(db, task_data)
         db.add(TaskHistory(task_id=task.id, changed_by=current_user.id, action="CREATED", old_value="NONE", new_value=TaskStatus.DRAFT.value, remarks="Task အသစ်ဖန်တီးခြင်း"))
@@ -706,6 +712,11 @@ async def _create_bulk_task_item(
             detail="Allowed Late Days သည် 0 ထက်မနည်း ဖြစ်ရမည်။",
         )
 
+    from app.modules.tasks.category_tag import resolve_task_tag
+
+    task_data["category_id"], task_data["formula_id"] = await resolve_task_tag(
+        db, owner_id, task_data.get("category"), payload.formula_id
+    )
     new_task = await task_repo.create_task(db, task_data)
     db.add(TaskHistory(
         task_id=new_task.id,
@@ -1485,6 +1496,9 @@ async def resubmit_task(task_id: UUID, payload: TaskCreate, db: AsyncSession = D
 
         task_data['version'] = current_version + 1
         task_data['parent_task_id'] = old_task.id
+        # Stage 1 tag inherited from the original task.
+        task_data['category_id'] = old_task.category_id
+        task_data['formula_id'] = old_task.formula_id
         
         # 🌟 V2 အသစ်ကို DRAFT အနေဖြင့်သာ အရင်ဖန်တီးမည် (Evidence တင်ရန်အတွက်)
         task_data['status'] = TaskStatus.DRAFT

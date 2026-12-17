@@ -13,8 +13,17 @@ class TaskReview(BaseModel):
     reviewer_level = Column(String(10), nullable=False) # L1, L0
     
     # 🌟 3-Stage Action: Approve, Delay-Valid-Reason, Reject-Invalid-Reason
-    action = Column(String(50), nullable=False) 
+    action = Column(String(50), nullable=False)
     comments = Column(Text, nullable=True)
+    # Structured deduction reason (Stage 2): FK to a scoring-rule row
+    # of the rule group the reviewer picked; reason text stays in
+    # comments. NULL for approvals and legacy rows.
+    deduction_rule_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey('kpi_scoring_rule_items.id', ondelete='SET NULL'),
+        nullable=True,
+        index=True,
+    )
     
     # 🌟 L0 Verification & Penalty
     is_verified_by_l0 = Column(Boolean, default=False)

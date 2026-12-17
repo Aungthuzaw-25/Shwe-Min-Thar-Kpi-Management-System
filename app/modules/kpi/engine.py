@@ -470,7 +470,9 @@ async def _collect_deductions(db, user, formula, period_start, period_end):
             Task.created_at < created_end,
         ),
     )
-    l2 = select(TaskReview.task_id, TaskReview.comments).join(Task, TaskReview.task_id == Task.id).where(
+    # Stage 2: structured deduction FK preferred; comment parse is
+    # the legacy fallback for rows without deduction_rule_id.
+    l2 = select(TaskReview.task_id, TaskReview.comments, KPIScoringRuleItem.rule_name).join(Task, TaskReview.task_id == Task.id).outerjoin(KPIScoringRuleItem, TaskReview.deduction_rule_id == KPIScoringRuleItem.id).where(
         Task.owner_id == user.id,
         Task.is_deleted == False,
         TaskReview.is_deleted == False,
@@ -478,7 +480,7 @@ async def _collect_deductions(db, user, formula, period_start, period_end):
         TaskReview.reviewer_level.in_(["L1", "Level 1"]),
         date_filter,
     )
-    l1 = select(TaskReview.task_id, TaskReview.comments).join(Task, TaskReview.task_id == Task.id).where(
+    l1 = select(TaskReview.task_id, TaskReview.comments, KPIScoringRuleItem.rule_name).join(Task, TaskReview.task_id == Task.id).outerjoin(KPIScoringRuleItem, TaskReview.deduction_rule_id == KPIScoringRuleItem.id).where(
         TaskReview.task_id.in_(select(TaskReview.task_id).where(
             TaskReview.reviewer_id == user.id,
             TaskReview.action == "APPROVED",
@@ -510,15 +512,22 @@ async def _rejection_comments(db, level_two_statement, level_one_statement):
 def _parse_rejection_comments(comments):
     counts, values = {}, {}
     rejected_task_ids = set()
-    for task_id, comment in comments:
-        if not comment:
-            continue
+    for row in comments:
+        task_id, comment = row[0], row[1]
+        fk_rule_name = row[2] if len(row) > 2 else None
         rejected_task_ids.add(task_id)
-        match = re.search(r"\[KPI Deduction:([^\]]+)\]", comment)
-        if not match:
+        if fk_rule_name:
+            rule_name = str(fk_rule_name).strip()
+        elif comment:
+            match = re.search(r"\[KPI Deduction:([^\]]+)\]", comment)
+            if not match:
+                continue
+            rule_name = match.group(1).strip()
+        else:
             continue
-        rule_name = match.group(1).strip()
-        value_match = re.search(r"\[Value:\s*([\d\.]+)\]", comment)
+        value_match = (
+            re.search(r"\[Value:\s*([\d\.]+)\]", comment) if comment else None
+        )
         if value_match:
             value = _parse_numeric(value_match.group(1), f"comment {rule_name}")
             if value is not None:
