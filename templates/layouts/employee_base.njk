@@ -42,6 +42,8 @@
     <script src="/static/js/api-fetch.js"></script>
     {% if dashboard_variant == "executive" %}
     <script src="/static/vendor/chart.umd.min.js" defer></script>
+    <link rel="stylesheet" href="/static/css/chart-theme.css">
+    <script src="/static/js/chart-theme.js" defer></script>
     {% endif %}
     <!-- csp-event-bridge.js deferred, same reason as layouts/base.njk
          (perf/lcp Phase 5c); api-fetch.js and csrf.js stay classic. -->

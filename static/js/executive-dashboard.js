@@ -587,6 +587,15 @@
       const historyMarkup = detail.history?.length
         ? `<ol>${detail.history.map(renderHistoryItem).join('')}</ol>`
         : listEmpty('No KPI history is available for this result.');
+      // ONE shared radar renderer (chart-theme.js): when the detail
+      // carries per-category scores, show the radar instead of the
+      // "unavailable" note; when it does not (overridden / old
+      // records), the note stays — the radar is never faked.
+      const theme = window.KpiChartTheme || null;
+      const radarHtml = theme ? theme.categoryRadarHtml(detail.category_scores) : '';
+      const categoryNote = radarHtml
+        ? ''
+        : `<p class="executive-detail-note">Category results unavailable: ${escapeHTML(detail.category_intelligence.reason)}</p>`;
       target.innerHTML = `<h3>${escapeHTML(detail.employee_name)} · ${escapeHTML(detail.period.label)}</h3>
         <dl class="executive-detail-grid">
           <div><dt>Department</dt><dd>${escapeHTML(detail.department_name || 'Unavailable')}</dd></div>
@@ -599,10 +608,14 @@
           <div><dt>Formula</dt><dd>${escapeHTML(detail.formula_name || 'Unavailable')}</dd></div>
         </dl>
         ${exceededHtml}
-        <p class="executive-detail-note">Category results unavailable: ${escapeHTML(detail.category_intelligence.reason)}</p>
+        ${radarHtml}
+        ${categoryNote}
         <p class="executive-detail-note">Target results unavailable: ${escapeHTML(detail.target_intelligence.reason)}</p>
         <h4>Persisted KPI history</h4>
         ${historyMarkup}`;
+      if (radarHtml && theme) {
+        theme.renderRadar(document.getElementById('employeeCategoryRadar'), detail.category_scores);
+      }
     } catch (error) {
       if (error.name === 'AbortError') return;
       target.innerHTML = listEmpty(escapeHTML(window.displayErrorText ? window.displayErrorText(error) : 'Employee KPI details could not be loaded.'));

@@ -51,6 +51,8 @@
     <script src="/static/js/api-fetch.js"></script>
     {% if dashboard_variant == "executive" %}
     <script src="/static/vendor/chart.umd.min.js" defer></script>
+    <link rel="stylesheet" href="/static/css/chart-theme.css">
+    <script src="/static/js/chart-theme.js" defer></script>
     {% endif %}
     <!-- csp-event-bridge.js is deferred (perf/lcp Phase 5c): it scans
          the whole document when it runs and observes later nodes, so

@@ -1,0 +1,78 @@
+/* Shared shadcn-like Chart.js styling: white tooltip card + headline ring.
+   Plain CSS (Tailwind never scans JS strings). */
+
+.kpi-chart-tooltip {
+  position: absolute;
+  z-index: 9999;
+  pointer-events: none;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .12);
+  padding: 10px 12px;
+  font-family: Inter, 'Noto Sans Myanmar', system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #475569;
+  max-width: 280px;
+}
+
+.kpi-chart-tooltip-title {
+  font-weight: 600;
+  color: #0f172a;
+  margin-bottom: 2px;
+}
+
+.kpi-chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.kpi-chart-tooltip-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+}
+
+/* Headline average ring: the card's number sits centered in the ring. */
+.kpi-ring-wrap {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  margin: 4px auto;
+}
+
+.kpi-ring-wrap .kpi-ring {
+  width: 128px;
+  height: 128px;
+}
+
+.kpi-ring-wrap .executive-metric,
+.kpi-ring-wrap .exec-metric {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Reports department bar chart container (Chart.js needs a sized parent). */
+.kpi-bar-chart-wrap {
+  height: 280px;
+}
+
+/* Employee detail category radar (Chart.js needs a sized parent). */
+.kpi-radar-wrap {
+  height: 300px;
+  max-width: 560px;
+  margin: 8px auto 4px;
+}
+
+@media (max-width: 767px) {
+  .kpi-radar-wrap {
+    height: 260px;
+  }
+}

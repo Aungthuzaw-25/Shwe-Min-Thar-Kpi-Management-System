@@ -10,6 +10,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="/static/css/avatar.css">
+<link rel="stylesheet" href="/static/css/chart-theme.css">
 <link rel="stylesheet" href="/static/css/kd-superadmin-dashboard.css?v=20261019-4">
 <script src="/static/js/avatar-renderer.js"></script>
 <script src="/static/js/avatar.js"></script>
@@ -51,5 +52,9 @@
 {% endblock %}
 
 {% block scripts %}
+{# Chart.js + the shared theme: this page does not set dashboard_variant,
+   so the layouts do not load them — the detail radar needs both. #}
+<script src="/static/vendor/chart.umd.min.js" defer></script>
+<script src="/static/js/chart-theme.js" defer></script>
 <script src="/static/js/employee-kpi-results.js" defer></script>
 {% endblock %}

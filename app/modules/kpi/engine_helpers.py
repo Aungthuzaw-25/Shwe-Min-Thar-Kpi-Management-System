@@ -258,21 +258,29 @@ def calculate_deduction_based_score(
     return KPICalculationEngine.evaluate_db_rules(cat_name, cat_rules, final_merged_data, max_score)
 
 
-async def score_formula_categories(
+async def score_formula_categories_detailed(
     db: AsyncSession,
     formula: Any,
     dept_id,
     target_month_str: str,
     final_merged_data: dict[str, float],
     targets=None,
-) -> float:
-    """Apply each formula category's scoring strategy and return the weighted total.
+) -> tuple[float, list[dict]]:
+    """Apply each formula category's scoring strategy and return the
+    weighted total plus one entry per category.
+
+    Entry: category name, the engine's raw category score
+    (0..max_score, before weighting), max_score, and the effective
+    weight fraction applied in the total. Entries follow the formula's
+    category order; a category absent from the formula has no entry,
+    while a category that genuinely scores 0 keeps its entry.
 
     targets: pre-loaded rows from load_month_targets (same
     department + month); when None each TARGET category loads
     them itself.
     """
     total_weighted_score = 0.0
+    entries: list[dict] = []
     categories = formula.categories or []
     scoring_rules = list(getattr(formula, "scoring_rules", None) or [])
 
@@ -311,5 +319,34 @@ async def score_formula_categories(
             )
 
         total_weighted_score += cat_actual_score * cat_weight
+        entries.append(
+            {
+                "category": cat_name,
+                "score": cat_actual_score,
+                "max_score": max_score,
+                "weight": cat_weight,
+            }
+        )
 
-    return total_weighted_score
+    return total_weighted_score, entries
+
+
+async def score_formula_categories(
+    db: AsyncSession,
+    formula: Any,
+    dept_id,
+    target_month_str: str,
+    final_merged_data: dict[str, float],
+    targets=None,
+) -> float:
+    """Apply each formula category's scoring strategy and return the weighted total.
+
+    targets: pre-loaded rows from load_month_targets (same
+    department + month); when None each TARGET category loads
+    them itself.
+    """
+    total, _ = await score_formula_categories_detailed(
+        db, formula, dept_id, target_month_str, final_merged_data,
+        targets=targets,
+    )
+    return total
