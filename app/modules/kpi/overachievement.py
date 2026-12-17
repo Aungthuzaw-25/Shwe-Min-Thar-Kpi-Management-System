@@ -13,11 +13,12 @@ import logging
 from uuid import UUID
 
 from fastapi import BackgroundTasks
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.kpi.engine_helpers import standardize_key
 from app.modules.notifications.models import Notification
+from app.modules.notifications.repo import create_notification
 from app.modules.notifications.service import NotificationService
 from app.modules.users.models import Role, User
 
@@ -69,26 +70,8 @@ def overachievement_group_key(
     return key[:100]
 
 
-async def notify_overachievements(
-    db: AsyncSession,
-    *,
-    employee_id: UUID,
-    employee_name: str,
-    period_type,
-    period_start,
-    exceedances: list[dict],
-    notifier=NotificationService.trigger_notification,
-) -> list[dict]:
-    """Send DASHBOARD notices for exceeded categories, once each.
-
-    Returns the notices that were actually sent (empty when nothing
-    exceeded, or when every notice already exists). Failures to
-    notify one recipient never block the others; they are logged.
-    """
-    exceeded = [entry for entry in exceedances if entry.get("exceeded")]
-    if not exceeded:
-        return []
-    recipients = (
+async def _load_recipients(db: AsyncSession) -> list:
+    return (
         await db.execute(
             select(User)
             .join(Role, Role.id == User.role_id)
@@ -99,6 +82,35 @@ async def notify_overachievements(
             )
         )
     ).scalars().all()
+
+
+async def notify_overachievements(
+    db: AsyncSession,
+    *,
+    employee_id: UUID,
+    employee_name: str,
+    period_type,
+    period_start,
+    exceedances: list[dict],
+    notifier=NotificationService.trigger_notification,
+    recipients=None,
+    existing_keys: set[tuple[UUID, str]] | None = None,
+) -> list[dict]:
+    """Send DASHBOARD notices for exceeded categories, once each.
+
+    Returns the notices that were actually sent (empty when nothing
+    exceeded, or when every notice already exists). Failures to
+    notify one recipient never block the others; they are logged.
+
+    recipients / existing_keys are the flush's preloaded batch inputs
+    (M5): when omitted this call loads recipients itself and checks
+    each notice with its own dedup SELECT, exactly as before.
+    """
+    exceeded = [entry for entry in exceedances if entry.get("exceeded")]
+    if not exceeded:
+        return []
+    if recipients is None:
+        recipients = await _load_recipients(db)
     sent = []
     for entry in exceeded:
         group_key = overachievement_group_key(
@@ -110,17 +122,21 @@ async def notify_overachievements(
         title = f"KPI target ကျော်သွားတယ် — {employee_name}"
         message = build_overachievement_message(employee_name, entry)
         for recipient in recipients:
-            existing = (
-                await db.execute(
-                    select(Notification.id).where(
-                        Notification.user_id == recipient.id,
-                        Notification.group_key == group_key,
-                        Notification.is_deleted.is_(False),
+            if existing_keys is not None:
+                if (recipient.id, group_key) in existing_keys:
+                    continue
+            else:
+                existing = (
+                    await db.execute(
+                        select(Notification.id).where(
+                            Notification.user_id == recipient.id,
+                            Notification.group_key == group_key,
+                            Notification.is_deleted.is_(False),
+                        )
                     )
-                )
-            ).scalars().first()
-            if existing is not None:
-                continue
+                ).scalars().first()
+                if existing is not None:
+                    continue
             try:
                 await notifier(
                     user_id=recipient.id,
@@ -149,8 +165,91 @@ async def flush_pending_notifications(
     the owning transaction committed. Each pending item carries
     plain data (no ORM objects), so it survives the outer commit.
     A failure on one item is logged and never blocks the rest.
+
+    M5: the flush loads recipients ONCE and dedups with ONE
+    (user_id, group_key) IN-query for the whole batch, instead of
+    re-querying recipients per item and one dedup SELECT per
+    notice. With the default notifier the notices are also written
+    on this session with ONE commit at the end (the old path opened
+    a fresh session + commit per notice via trigger_notification —
+    ~3 RTTs each). A custom notifier (tests) keeps the old
+    per-notice path, still with the preloaded recipients + dedup
+    set. Trade-off, documented: a mid-flush DB error rolls back
+    this batch's uncommitted notices (the old path had already
+    committed the earlier ones); the failure is logged and the
+    flush continues with the next item.
     """
-    sent = []
+    if not pending:
+        return []
+    recipients = await _load_recipients(db)
+    pairs: set[tuple[UUID, str]] = set()
+    planned: list[dict] = []
+    for item in pending:
+        for entry in item.get("exceedances") or []:
+            if not entry.get("exceeded"):
+                continue
+            group_key = overachievement_group_key(
+                item["employee_id"],
+                item["period_type"],
+                item["period_start"],
+                standardize_key(entry.get("category", "")),
+            )
+            title = f"KPI target ကျော်သွားတယ် — {item['employee_name']}"
+            message = build_overachievement_message(item["employee_name"], entry)
+            for recipient in recipients:
+                pairs.add((recipient.id, group_key))
+                planned.append(
+                    {
+                        "recipient_id": recipient.id,
+                        "group_key": group_key,
+                        "title": title,
+                        "message": message,
+                    }
+                )
+    existing_keys: set[tuple[UUID, str]] = set()
+    if pairs:
+        rows = (
+            await db.execute(
+                select(Notification.user_id, Notification.group_key).where(
+                    tuple_(Notification.user_id, Notification.group_key).in_(pairs),
+                    Notification.is_deleted.is_(False),
+                )
+            )
+        ).all()
+        existing_keys = {(user_id, group_key) for user_id, group_key in rows}
+    sent: list[dict] = []
+    seen_sent: set[tuple[UUID, str]] = set()
+    if notifier is NotificationService.trigger_notification:
+        for notice in planned:
+            key = (notice["recipient_id"], notice["group_key"])
+            if key in existing_keys or key in seen_sent:
+                continue
+            try:
+                await create_notification(
+                    db,
+                    {
+                        "user_id": notice["recipient_id"],
+                        "title": notice["title"],
+                        "message": notice["message"],
+                        "notification_type": NOTIFICATION_TYPE,
+                        "channel": "DASHBOARD",
+                        "group_key": notice["group_key"],
+                    },
+                    commit=False,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to send over-achievement notice to %s",
+                    notice["recipient_id"],
+                )
+                continue
+            seen_sent.add(key)
+            sent.append(
+                {"recipient_id": notice["recipient_id"], "group_key": notice["group_key"]}
+            )
+        if sent:
+            await db.commit()
+        return sent
     for item in pending:
         try:
             sent.extend(
@@ -162,6 +261,8 @@ async def flush_pending_notifications(
                     period_start=item["period_start"],
                     exceedances=item["exceedances"],
                     notifier=notifier,
+                    recipients=recipients,
+                    existing_keys=existing_keys,
                 )
             )
         except Exception:

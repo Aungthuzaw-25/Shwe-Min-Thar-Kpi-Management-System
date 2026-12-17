@@ -1139,19 +1139,28 @@ async def upload_monthly_kpi_data(
         period = await _resolve_period(
             db, period_id=period_id, target_month=target_month
         )
-        valid_rows, errors = await _build_upload_rows(
-            workbook, db, current_user, period
-        )
-        if errors:
-            raise UploadValidationError(errors)
-        if not valid_rows:
-            raise UploadValidationError("The workbook contains no valid employee rows.")
+        # M1 (perf re-audit): enqueue does NOT validate rows. The old
+        # path ran _build_upload_rows here — ~4 stmts per scoped user
+        # (formula resolution) + 1 per file row — then the worker ran
+        # the same validation again, so a large department could never
+        # see its 202 inside the 15 s web abort (~910 stmts ≈ 7 min
+        # for 200 users + 100 rows). 202 now means "accepted,
+        # validating": row validation happens once, in the worker, and
+        # validation failures surface as job FAILED + error_detail
+        # (the job-status polling the client already uses). Only the
+        # cheap structural checks stay here: parse errors (malformed /
+        # empty / oversize / unsupported) and period resolution.
+        # rows_total is the parsed data-row count at enqueue; the
+        # worker corrects it to the validated-row count on success.
+        if not workbook.rows:
+            raise UploadValidationError("The workbook contains no data rows.")
+        valid_rows_count = len(workbook.rows)
 
         # Tx-1 (F6): stage the file to MinIO, insert the QUEUED job,
         # commit, return 202. The engine runs in the background — the
         # request never blocks on the import. The worker re-parses
-        # and re-validates the staged file (never trusting these
-        # snapshots for execution).
+        # and validates the staged file (never trusting any enqueue
+        # snapshot for execution).
         await file.seek(0)
         file_bytes = await file.read()
         content_hash = hashlib.sha256(file_bytes).hexdigest()
@@ -1178,7 +1187,7 @@ async def upload_monthly_kpi_data(
             content_hash=content_hash,
             period_id=period.id,
             period_label=period.label,
-            rows_total=len(valid_rows),
+            rows_total=valid_rows_count,
         )
         db.add(job)
         await db.commit()
@@ -1186,7 +1195,7 @@ async def upload_monthly_kpi_data(
             "job_id": str(job.id),
             "status": "queued",
             "status_url": f"{request.url.path}/jobs/{job.id}",
-            "rows_total": len(valid_rows),
+            "rows_total": valid_rows_count,
             "period_label": period.label,
         }
     except UploadValidationError as exc:

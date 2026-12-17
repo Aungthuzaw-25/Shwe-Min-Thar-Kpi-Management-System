@@ -428,8 +428,11 @@ def test_enqueue_valid_returns_202_and_queues_job(tmp_path):
     asyncio.run(scenario())
 
 
-def test_invalid_upload_creates_no_job_and_stages_nothing(tmp_path):
-    """Case 2: invalid file → 400, NO job row, NO staged object."""
+def test_invalid_upload_queues_then_fails_in_worker_and_writes_nothing(tmp_path):
+    """Case 2 (M1): row validation moved to the worker, so an invalid
+    file returns 202 + a QUEUED job at enqueue; the worker reports
+    FAILED + validation_error, and nothing is written. The staged
+    object exists (the file is staged before validation now)."""
 
     async def scenario():
         engine, factory, admin, _uploader, _employees, period, _formula = await _setup(tmp_path)
@@ -440,19 +443,26 @@ def test_invalid_upload_creates_no_job_and_stages_nothing(tmp_path):
                 p.start()
             async with await _client(factory, admin) as client:
                 content = await _template(client, period.id)
-                # A workbook with no data rows at all.
+                # Template rows with no metrics filled in: the rows
+                # exist, but none validates.
                 payload = _workbook_bytes(content, lambda _wb, _ws: None)
                 response = await _upload(client, payload, period.id)
-                assert response.status_code == 400, response.text
-                assert response.json()["detail"]["code"] == "validation_error"
+                assert response.status_code == 202, response.text
+                job_id = response.json()["job_id"]
+                assert response.json()["status"] == "queued"
+                assert storage.objects != {}
+                processed = await run_kpi_upload_pickup()
+                assert str(processed) == job_id
+                status = await client.get(
+                    f"/api/v1/kpi-uploads/monthly-data/jobs/{job_id}"
+                )
+                assert status.json()["status"] == "failed", status.text
+                assert status.json()["error_code"] == "validation_error"
+                assert status.json()["error_detail"]
                 async with factory() as db:
-                    count = (
-                        await db.execute(
-                            select(func.count()).select_from(KpiUploadJob)
-                        )
-                    ).scalar_one()
-                assert count == 0
-                assert storage.objects == {}
+                    assert (await db.execute(select(KPIRecord))).scalars().all() == []
+                    job = await _job_row(factory, job_id)
+                    assert job.status == KpiUploadJobStatus.FAILED.value
         finally:
             for p in patches:
                 p.stop()

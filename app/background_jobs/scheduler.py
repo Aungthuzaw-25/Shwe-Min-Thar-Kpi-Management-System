@@ -13,8 +13,8 @@ from app.core.timezone import APPLICATION_TIMEZONE
 from app.database.connection import AsyncSessionLocal
 
 # 🌟 KPI Engine အသစ်ကို Import ပြုလုပ်ခြင်း
-from app.modules.kpi.engine import KPICalculationEngine
-from app.modules.kpi.models import PeriodType
+from app.modules.kpi.engine import KPICalculationEngine, _ensure_period_open
+from app.modules.kpi.models import KPIPeriod, KPIPeriodStatus, PeriodType
 from app.modules.kpi.upload_jobs import (
     prune_kpi_upload_jobs,
     run_kpi_upload_pickup,
@@ -25,7 +25,7 @@ from app.modules.tasks.scheduler import (
     process_task_escalation,
     send_task_reminders,
 )
-from app.modules.departments.models import UserDepartment
+from app.modules.departments.models import Department, UserDepartment
 from app.modules.system.audit_log_retention import run_audit_log_retention_cleanup
 from app.modules.users.models import User
 
@@ -372,13 +372,129 @@ async def run_audit_log_retention_job():
         raise
 
 
+async def _rollup_period(db, period_start):
+    """The period containing the rollup range start (same containment
+    rule the engine resolves per user). More than one overlapping
+    period is an error, exactly as the per-user resolution reports
+    it — failing here stops the rollup before any user is processed.
+    None when no period contains the date (users then resolve via
+    the legacy month fallback, as before)."""
+    from app.core.timezone import as_application_time
+
+    target_date = as_application_time(period_start)
+    periods = (
+        await db.execute(
+            select(KPIPeriod).where(
+                KPIPeriod.start_date <= target_date,
+                KPIPeriod.end_date > target_date,
+                KPIPeriod.is_deleted.is_(False),
+                KPIPeriod.status != KPIPeriodStatus.CANCELLED,
+            ).order_by(KPIPeriod.start_date.desc(), KPIPeriod.id)
+        )
+    ).scalars().all()
+    if len(periods) > 1:
+        raise ValueError("Multiple active KPI periods overlap the calculation date.")
+    return periods[0] if periods else None
+
+
+async def _load_rollup_user(db, user_id):
+    """Fresh load per rollup iteration, with the relationships the
+    engine reads (memberships + position — the fallback resolution
+    reads them, and a bare-loaded user would lazy-load them through
+    the sync API, which an AsyncSession cannot do). Fresh per
+    iteration because a per-user rollback expires the session's
+    objects; the next iteration must not touch an expired user."""
+    from sqlalchemy.orm import selectinload
+
+    return (
+        await db.execute(
+            select(User)
+            .options(
+                selectinload(User.user_departments),
+                selectinload(User.position),
+            )
+            .where(User.id == user_id)
+        )
+    ).scalars().first()
+
+
+async def _run_kpi_rollup(db, user_ids, period_start, period_end, period_type, label):
+    """One user's failure must not abort the rollup (M2): each user
+    is isolated in its own try/except (log + continue, the
+    /calculate/custom pattern), so a bad user is skipped and the
+    rest still calculate. The period row is checked once up front
+    (fail fast on an already-finalized/locked/cancelled period —
+    without this, the per-user isolation would waste the whole loop
+    re-raising on every user). The per-user period-open check inside
+    the engine is KEPT (no period_locked): a period finalized
+    mid-rollup must still stop later users instead of writing into
+    a finalized period. Department names are preloaded once (the
+    upload loop's pattern) instead of one SELECT per user."""
+    period = await _rollup_period(db, period_start)
+    if period is not None:
+        await _ensure_period_open(db, period)
+    department_names = dict(
+        (await db.execute(select(Department.id, Department.name))).all()
+    )
+    succeeded = 0
+    failed = 0
+    for user_id in user_ids:
+        try:
+            user = await _load_rollup_user(db, user_id)
+            if user is None:
+                continue
+            formula, user_period = (
+                await KPICalculationEngine.get_applicable_formula_and_period(
+                    db, user, period_start
+                )
+            )
+            if formula is None:
+                continue
+            if user_period is not None:
+                await KPICalculationEngine.execute_kpi_calculation(
+                    db=db,
+                    user=user,
+                    period_start=period_start,
+                    period_end=period_end,
+                    period_type=period_type,
+                    formula=formula,
+                    period=user_period,
+                    department_name=department_names.get(formula.department_id),
+                )
+            else:
+                # No period contains the date (legacy month fallback):
+                # let the engine resolve once, exactly as before.
+                await KPICalculationEngine.execute_kpi_calculation(
+                    db=db,
+                    user=user,
+                    period_start=period_start,
+                    period_end=period_end,
+                    period_type=period_type,
+                )
+            succeeded += 1
+        except Exception:
+            failed += 1
+            await db.rollback()
+            logger.exception(
+                "%s rollup failed for user %s; continuing with the next user",
+                label,
+                user_id,
+            )
+    logger.info(
+        "%s rollup: %s users calculated, %s failed.",
+        label,
+        succeeded,
+        failed,
+    )
+
+
 # ==============================================================================
 # 1. KPI Rollup Tasks (Weekly & Monthly)
 # ==============================================================================
 async def generate_weekly_kpi():
     """လွန်ခဲ့သော တစ်ပတ်စာ Daily KPI များကို ပေါင်းချုပ်၍ Weekly KPI အဖြစ်ပြောင်းခြင်း"""
     logger.info("Starting Weekly KPI Rollup Task...")
-    
+
     today = datetime.now(timezone).date()
     start_of_this_week = today - timedelta(days=today.weekday())
     start_of_last_week = start_of_this_week - timedelta(days=7)
@@ -390,7 +506,7 @@ async def generate_weekly_kpi():
     async with AsyncSessionLocal() as db:
         try:
             # User အားလုံးကို ဆွဲထုတ်၍ Weekly KPI တွက်ချက်မည်
-            stmt = select(User).where(
+            stmt = select(User.id).where(
                 User.is_active.is_(True),
                 User.is_deleted.is_(False),
                 User.id.in_(
@@ -399,17 +515,12 @@ async def generate_weekly_kpi():
                     )
                 ),
             )
-            users = (await db.execute(stmt)).scalars().all()
-            
-            for user in users:
-                await KPICalculationEngine.execute_kpi_calculation(
-                    db=db, 
-                    user=user, 
-                    period_start=period_start, 
-                    period_end=period_end, 
-                    period_type=PeriodType.WEEKLY
-                )
-                
+            user_ids = (await db.execute(stmt)).scalars().all()
+
+            await _run_kpi_rollup(
+                db, user_ids, period_start, period_end, PeriodType.WEEKLY, "Weekly KPI"
+            )
+
             await db.commit()
             logger.info("✅ Weekly KPI Rollup completed successfully.")
         except Exception:
@@ -419,11 +530,11 @@ async def generate_weekly_kpi():
 async def generate_monthly_kpi():
     """လွန်ခဲ့သော တစ်လစာ KPI များကို ပေါင်းချုပ်၍ Monthly Final KPI အဖြစ် အတည်ပြုခြင်း"""
     logger.info("Starting Monthly KPI Final Rollup Task...")
-    
+
     today = datetime.now(timezone).date()
     first_day_of_this_month = today.replace(day=1)
     start_of_last_month = (first_day_of_this_month - timedelta(days=1)).replace(day=1)
-    
+
     period_range = calendar_period_range(PeriodType.MONTHLY, start_of_last_month)
     period_start = period_range.start_inclusive
     period_end = period_range.end_exclusive
@@ -431,7 +542,7 @@ async def generate_monthly_kpi():
     async with AsyncSessionLocal() as db:
         try:
             # User အားလုံးကို ဆွဲထုတ်၍ Monthly KPI တွက်ချက်မည်
-            stmt = select(User).where(
+            stmt = select(User.id).where(
                 User.is_active.is_(True),
                 User.is_deleted.is_(False),
                 User.id.in_(
@@ -440,16 +551,11 @@ async def generate_monthly_kpi():
                     )
                 ),
             )
-            users = (await db.execute(stmt)).scalars().all()
-            
-            for user in users:
-                await KPICalculationEngine.execute_kpi_calculation(
-                    db=db, 
-                    user=user, 
-                    period_start=period_start, 
-                    period_end=period_end, 
-                    period_type=PeriodType.MONTHLY
-                )
+            user_ids = (await db.execute(stmt)).scalars().all()
+
+            await _run_kpi_rollup(
+                db, user_ids, period_start, period_end, PeriodType.MONTHLY, "Monthly KPI"
+            )
 
             await db.commit()
             logger.info("✅ Monthly KPI Final Rollup completed successfully.")

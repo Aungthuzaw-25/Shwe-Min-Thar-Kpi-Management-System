@@ -362,6 +362,7 @@ async def _run_upload_job(job_id: UUID) -> None:
     await _set_job_fields(
         job_id,
         status=SUCCEEDED,
+        rows_total=len(valid_rows),
         rows_processed=len(valid_rows),
         finished_at=utc_now_naive(),
     )

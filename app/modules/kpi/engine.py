@@ -726,10 +726,19 @@ async def _save_kpi_record(
 
 async def _ensure_period_open(db, period) -> None:
     if period is not None:
-        locked_period = (await db.execute(
-            select(KPIPeriod).where(KPIPeriod.id == period.id).with_for_update()
+        # Select the STATUS column, not the entity: a SELECT of the
+        # entity returns the session's identity-mapped instance
+        # WITHOUT refreshing it (expire_on_commit=False), so a
+        # period finalized by another session mid-loop would still
+        # read OPEN here and later users would write into a
+        # finalized period. The scalar re-query reads the row's
+        # current committed value on every call (1 stmt per user).
+        status = (await db.execute(
+            select(KPIPeriod.status)
+            .where(KPIPeriod.id == period.id)
+            .with_for_update()
         )).scalars().first()
-        if locked_period and locked_period.status in {
+        if status in {
             KPIPeriodStatus.FINALIZED, KPIPeriodStatus.LOCKED, KPIPeriodStatus.CANCELLED
         }:
             raise ValueError("KPI calculation is not allowed for a finalized, locked, or cancelled period.")

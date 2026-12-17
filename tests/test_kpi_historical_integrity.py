@@ -55,7 +55,10 @@ async def test_recalculation_rejects_authoritative_period(period_status):
             return self
 
         def first(self):
-            return SimpleNamespace(status=period_status)
+            # _ensure_period_open now selects the status COLUMN (not
+            # the entity), so the scalar query yields the status
+            # value itself.
+            return period_status
 
     class Database:
         async def execute(self, statement):

@@ -1,5 +1,10 @@
 """Upload correctness guards (Suggestions Batch 1, 2026-12-15).
 
+M1 contract: row validation runs in the worker, so a blocked upload
+returns 202 + a QUEUED job at enqueue; the pickup then fails the job
+with error_code validation_error carrying the same named errors, and
+zero KPI records are written.
+
 1. TARGET target check: a missing / duplicated / non-positive target
    row blocks the upload with the category names listed (the engine
    would otherwise score everyone 0 silently).
@@ -39,7 +44,9 @@ from app.modules.kpi.models import (
     PeriodType,
 )
 from app.modules.kpi.period_ranges import calendar_period_range
+from app.modules.kpi import upload_jobs as upload_jobs_module
 from app.modules.kpi import upload_router as upload_router_module
+from app.modules.kpi.upload_jobs import run_kpi_upload_pickup
 from app.modules.kpi.upload_router import limiter, router
 from app.modules.targets.models import MetricType, Target, TargetStatus
 from app.models.system import SystemSetting
@@ -92,6 +99,12 @@ class _FakeStorage:
         key = f"{folder}/{uuid4()}.xlsx"
         self.objects[key] = data
         return key
+
+    async def download_file(self, object_name):
+        return self.objects[object_name]
+
+    async def delete_file(self, object_name):
+        self.objects.pop(object_name, None)
 
 
 async def _setup(tmp_path, *, targets=(), with_noformula_employee=True):
@@ -281,17 +294,42 @@ def _run(tmp_path, scenario, **setup_kwargs):
             tmp_path, **setup_kwargs
         )
         storage = _FakeStorage()
-        patcher = patch.object(upload_router_module, "storage_service", storage)
-        patcher.start()
+        patches = (
+            patch.object(upload_router_module, "storage_service", storage),
+            patch.object(upload_jobs_module, "storage_service", storage),
+            patch.object(upload_jobs_module, "AsyncSessionLocal", factory),
+        )
+        for patcher in patches:
+            patcher.start()
         try:
             async with await _client(factory, admin) as client:
                 await scenario(client, factory, period)
         finally:
-            patcher.stop()
+            for patcher in patches:
+                patcher.stop()
             limiter.enabled = True
             await engine.dispose()
 
     asyncio.run(main())
+
+
+
+async def _upload_expect_worker_failure(client, factory, content, period_id):
+    """M1 contract: enqueue queues (202), the pickup fails the job
+    with validation_error + the named errors, zero records written.
+    Returns the error list."""
+    response = await _upload(client, content, period_id)
+    assert response.status_code == 202, response.text
+    job_id = response.json()["job_id"]
+    processed = await run_kpi_upload_pickup()
+    assert str(processed) == job_id
+    status = await client.get(f"/api/v1/kpi-uploads/monthly-data/jobs/{job_id}")
+    assert status.json()["status"] == "failed", status.text
+    assert status.json()["error_code"] == "validation_error"
+    async with factory() as db:
+        records = (await db.execute(select(KPIRecord))).scalars().all()
+    assert records == []
+    return status.json()["error_detail"]
 
 
 GOOD_ROWS = [("emp1@example.test", 1, 80), ("emp2@example.test", 0, 120)]
@@ -302,25 +340,25 @@ GOOD_ROWS = [("emp1@example.test", 1, 80), ("emp2@example.test", 0, 120)]
 
 def test_upload_blocked_when_target_row_missing(tmp_path):
     async def scenario(client, factory, period):
-        response = await _upload(client, _upload_bytes(GOOD_ROWS), period.id)
-        assert response.status_code == 400, response.text
-        errors = response.json()["detail"]["errors"]
+        errors = await _upload_expect_worker_failure(
+            client, factory, _upload_bytes(GOOD_ROWS), period.id
+        )
         assert any(
             "'Sales'" in error and "no active target row" in error
             for error in errors
         ), errors
         async with factory() as db:
             jobs = (await db.execute(select(KpiUploadJob))).scalars().all()
-        assert jobs == []
+        assert len(jobs) == 1 and jobs[0].status == "FAILED"
 
     _run(tmp_path, scenario, targets=[])
 
 
 def test_upload_blocked_when_duplicate_department_targets(tmp_path):
     async def scenario(client, factory, period):
-        response = await _upload(client, _upload_bytes(GOOD_ROWS), period.id)
-        assert response.status_code == 400, response.text
-        errors = response.json()["detail"]["errors"]
+        errors = await _upload_expect_worker_failure(
+            client, factory, _upload_bytes(GOOD_ROWS), period.id
+        )
         assert any(
             "'Sales'" in error and "2 active department target rows" in error
             for error in errors
@@ -331,9 +369,9 @@ def test_upload_blocked_when_duplicate_department_targets(tmp_path):
 
 def test_upload_blocked_when_duplicate_global_targets(tmp_path):
     async def scenario(client, factory, period):
-        response = await _upload(client, _upload_bytes(GOOD_ROWS), period.id)
-        assert response.status_code == 400, response.text
-        errors = response.json()["detail"]["errors"]
+        errors = await _upload_expect_worker_failure(
+            client, factory, _upload_bytes(GOOD_ROWS), period.id
+        )
         assert any(
             "'Sales'" in error and "2 active company-wide target rows" in error
             for error in errors
@@ -371,9 +409,9 @@ def test_global_target_alone_satisfies(tmp_path):
 
 def test_upload_blocked_when_target_value_not_positive(tmp_path):
     async def scenario(client, factory, period):
-        response = await _upload(client, _upload_bytes(GOOD_ROWS), period.id)
-        assert response.status_code == 400, response.text
-        errors = response.json()["detail"]["errors"]
+        errors = await _upload_expect_worker_failure(
+            client, factory, _upload_bytes(GOOD_ROWS), period.id
+        )
         assert any(
             "'Sales'" in error and "0 or less" in error for error in errors
         ), errors
@@ -383,9 +421,9 @@ def test_upload_blocked_when_target_value_not_positive(tmp_path):
 
 def test_upload_blocked_when_target_not_active(tmp_path):
     async def scenario(client, factory, period):
-        response = await _upload(client, _upload_bytes(GOOD_ROWS), period.id)
-        assert response.status_code == 400, response.text
-        errors = response.json()["detail"]["errors"]
+        errors = await _upload_expect_worker_failure(
+            client, factory, _upload_bytes(GOOD_ROWS), period.id
+        )
         assert any("no active target row" in error for error in errors), errors
 
     _run(
@@ -401,9 +439,9 @@ def test_upload_blocked_when_target_not_active(tmp_path):
 def test_negative_count_actual_rejected(tmp_path):
     async def scenario(client, factory, period):
         rows = [("emp1@example.test", 1, -5), ("emp2@example.test", 0, 120)]
-        response = await _upload(client, _upload_bytes(rows), period.id)
-        assert response.status_code == 400, response.text
-        errors = response.json()["detail"]["errors"]
+        errors = await _upload_expect_worker_failure(
+            client, factory, _upload_bytes(rows), period.id
+        )
         assert any(
             "Row 2" in error
             and "emp1@example.test" in error
@@ -418,9 +456,9 @@ def test_negative_count_actual_rejected(tmp_path):
 def test_negative_percentage_actual_rejected(tmp_path):
     async def scenario(client, factory, period):
         rows = [("emp1@example.test", 1, -1), ("emp2@example.test", 0, 50)]
-        response = await _upload(client, _upload_bytes(rows), period.id)
-        assert response.status_code == 400, response.text
-        errors = response.json()["detail"]["errors"]
+        errors = await _upload_expect_worker_failure(
+            client, factory, _upload_bytes(rows), period.id
+        )
         assert any("must not be negative" in error for error in errors), errors
 
     _run(
@@ -446,9 +484,9 @@ def test_negative_currency_actual_allowed(tmp_path):
 def test_negative_deduction_count_rejected(tmp_path):
     async def scenario(client, factory, period):
         rows = [("emp1@example.test", -1, 80), ("emp2@example.test", 0, 120)]
-        response = await _upload(client, _upload_bytes(rows), period.id)
-        assert response.status_code == 400, response.text
-        errors = response.json()["detail"]["errors"]
+        errors = await _upload_expect_worker_failure(
+            client, factory, _upload_bytes(rows), period.id
+        )
         assert any(
             "Late Arrival" in error and "must not be negative" in error
             for error in errors

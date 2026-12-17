@@ -643,19 +643,22 @@ def test_excel_metric_number_normalization_is_finite(value, valid):
 
 
 @pytest.mark.parametrize(
-    ("case", "status_code"),
+    ("case", "enqueue_status"),
     [
-        ("missing_column", 400),
-        ("unknown_column", 400),
-        ("duplicate_header", 400),
-        ("blank_email", 400),
-        ("blank_metric", 400),
-        ("whitespace_metric", 400),
-        ("unknown_employee", 400),
-        ("duplicate_employee", 400),
-        ("invalid_number", 400),
-        ("nan", 400),
-        ("infinity", 400),
+        # M1 (perf re-audit): row validation moved to the worker, so
+        # these return 202 at enqueue and surface as job FAILED +
+        # error_detail; parse/period-level failures still 400 here.
+        ("missing_column", 202),
+        ("unknown_column", 202),
+        ("duplicate_header", 202),
+        ("blank_email", 202),
+        ("blank_metric", 202),
+        ("whitespace_metric", 202),
+        ("unknown_employee", 202),
+        ("duplicate_employee", 202),
+        ("invalid_number", 202),
+        ("nan", 202),
+        ("infinity", 202),
         ("formula", 400),
         ("empty_workbook", 400),
         ("header_only", 400),
@@ -663,15 +666,32 @@ def test_excel_metric_number_normalization_is_finite(value, valid):
         ("unsupported_extension", 400),
         ("missing_period", 400),
         ("invalid_period", 400),
-        ("rule_header_mismatch", 400),
-        ("mixed_valid_invalid_rows", 400),
+        ("rule_header_mismatch", 202),
+        ("mixed_valid_invalid_rows", 202),
     ],
 )
 def test_invalid_workbooks_return_controlled_validation_and_write_nothing(
-    tmp_path, case, status_code
+    tmp_path, case, enqueue_status
 ):
     async def scenario():
         engine, factory, admin, employees, period, _formula = await _setup(tmp_path)
+        # M1: the 202 cases stage the file at enqueue, so the fake
+        # storage must be in place before the upload (as in the
+        # valid round-trip test above).
+        from unittest.mock import patch
+
+        from app.modules.kpi import upload_jobs as upload_jobs_module
+        from app.modules.kpi import upload_router as upload_router_module
+        from app.modules.kpi.upload_jobs import run_kpi_upload_pickup
+
+        storage = _FakeStorage()
+        patches = [
+            patch.object(upload_jobs_module, "AsyncSessionLocal", factory),
+            patch.object(upload_jobs_module, "storage_service", storage),
+            patch.object(upload_router_module, "storage_service", storage),
+        ]
+        for p in patches:
+            p.start()
         try:
             async with await _client(factory, admin) as client:
                 official = await _template(client, period.id)
@@ -729,10 +749,7 @@ def test_invalid_workbooks_return_controlled_validation_and_write_nothing(
                     response = await _upload(client, official, period.id, "workbook.xls")
                 else:
                     response = await _upload(client, invalid, period.id)
-                assert response.status_code == status_code, response.text
-                detail = response.json()["detail"]
-                assert detail["code"] == "validation_error"
-                assert detail["errors"]
+                assert response.status_code == enqueue_status, response.text
                 expected_fragments = {
                     "missing_column": "Missing required column",
                     "unknown_column": "Unknown column",
@@ -755,14 +772,37 @@ def test_invalid_workbooks_return_controlled_validation_and_write_nothing(
                     "rule_header_mismatch": "Missing required column",
                     "mixed_valid_invalid_rows": "must be a finite number",
                 }
-                assert any(
-                    expected_fragments[case] in error for error in detail["errors"]
-                ), detail["errors"]
+                if enqueue_status == 400:
+                    detail = response.json()["detail"]
+                    assert detail["code"] == "validation_error"
+                    assert detail["errors"]
+                    assert any(
+                        expected_fragments[case] in error for error in detail["errors"]
+                    ), detail["errors"]
+                else:
+                    # M1: 202 at enqueue — the worker must report the
+                    # same validation failure as job FAILED + error_detail.
+                    job_id = response.json()["job_id"]
+                    assert response.json()["rows_total"] >= 1
+                    assert response.json()["status"] == "queued"
+                    processed = await run_kpi_upload_pickup()
+                    assert str(processed) == job_id
+                    status = await client.get(
+                        f"/api/v1/kpi-uploads/monthly-data/jobs/{job_id}"
+                    )
+                    assert status.json()["status"] == "failed", status.text
+                    assert status.json()["error_code"] == "validation_error"
+                    assert any(
+                        expected_fragments[case] in error
+                        for error in status.json()["error_detail"]
+                    ), status.json()["error_detail"]
 
             async with factory() as db:
                 assert (await db.execute(select(KPIRecord))).scalars().all() == []
                 assert (await db.execute(select(KPIHistory))).scalars().all() == []
         finally:
+            for p in patches:
+                p.stop()
             limiter.enabled = True
             await engine.dispose()
 
