@@ -9,7 +9,7 @@ from zipfile import BadZipFile, ZipFile
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import joinedload, selectinload
@@ -56,6 +56,7 @@ from app.modules.tasks.schemas import (
     TaskCreate,
     TaskEvidenceResponse,
     TaskResponse,
+    ReviewBatchRequest,
     TaskReviewInput,
 )
 from app.modules.tasks.workflow_schemas import (
@@ -1561,6 +1562,82 @@ async def get_single_task(task_id: UUID, db: AsyncSession = Depends(get_db), cur
         current_user,
         allow_workflow_scope=True,
     )
+
+
+@router.post('/review-batch', responses={400: {"description": "Bad Request"}, 403: {"description": "Forbidden"}})
+async def review_batch_per_task(payload: ReviewBatchRequest, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Per-task decisions in one call: approve the good ones, reject
+    only the wrong ones (deduction rule + reason per rejected item).
+    Each item is its own savepoint — one bad item never rolls back
+    the rest; results report per item plus batch progress counts."""
+    results = []
+    batch_ids = set()
+    for item in payload.items:
+        item_payload = TaskReviewInput(
+            action=item.action,
+            comments=item.comments or "",
+            deduction_rule=item.deduction_rule,
+        )
+        try:
+            async with db.begin_nested():
+                task = await db.get(Task, item.task_id)
+                if task is None or task.is_deleted:
+                    raise HTTPException(status_code=404, detail="Task not found.")
+                if task.status == TaskStatus.PENDING_L1:
+                    await _authorize_workflow_actor(
+                        db, item.task_id, current_user, required_level="L1"
+                    )
+                    updated = await task_service.review_task_l1(
+                        db, item.task_id, item_payload, current_user.id
+                    )
+                elif task.status == TaskStatus.PENDING_L0:
+                    await _authorize_workflow_actor(
+                        db, item.task_id, current_user, required_level="L0"
+                    )
+                    updated = await task_service.verify_task_l0(
+                        db, item.task_id, item_payload, current_user.id
+                    )
+                else:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Task is not awaiting review ({task.status}).",
+                    )
+                db.add(TaskHistory(
+                    task_id=task.id, changed_by=current_user.id,
+                    action=item.action,
+                    old_value="", new_value=updated.status.value,
+                    remarks=item.comments or "",
+                ))
+            # Cyber follow-up: collect batch_id only after the item
+            # succeeded (authorized + decided) — progress counts must
+            # never leak batches the reviewer could not act on.
+            if task.batch_id:
+                batch_ids.add(task.batch_id)
+            results.append({
+                "task_id": str(item.task_id), "ok": True,
+                "status": updated.status.value,
+            })
+        except HTTPException as exc:
+            results.append({
+                "task_id": str(item.task_id), "ok": False,
+                "error": exc.detail,
+            })
+    await db.commit()
+
+    progress = {}
+    for batch_id in batch_ids:
+        rows = (
+            await db.execute(
+                select(Task.status, func.count(Task.id))
+                .where(Task.batch_id == batch_id, Task.is_deleted == False)
+                .group_by(Task.status)
+            )
+        ).all()
+        progress[str(batch_id)] = {
+            getattr(status, "value", str(status)): count
+            for status, count in rows
+        }
+    return {"results": results, "batch_progress": progress}
 
 @router.post('/{task_id}/review/l1', response_model=TaskResponse, responses={400: {"description": "Bad Request"}, 403: {"description": "Forbidden"}, 404: {"description": "Not Found"}})
 async def l1_review_task(task_id: UUID, payload: TaskReviewInput, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)):

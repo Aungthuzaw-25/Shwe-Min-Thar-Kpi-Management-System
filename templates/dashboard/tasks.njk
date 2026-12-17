@@ -452,6 +452,12 @@
 
         <div class="overflow-y-auto custom-scrollbar flex-1 mb-4 sm:mb-5 border border-slate-100 rounded-xl p-1.5 sm:p-2 bg-slate-50">
             <p class="block text-[9px] sm:text-[10px] font-black text-slate-500 mb-1 sm:mb-2 uppercase tracking-widest px-1">Tasks in this Batch</p>
+            <div class="flex flex-wrap items-center gap-2 px-1 mb-2">
+                <span id="reviewSelectedCount" class="text-[10px] sm:text-xs font-black text-slate-600">Selected: 0</span>
+                <button type="button" id="approveSelectedBtn" disabled class="text-[10px] sm:text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-3 py-1.5 rounded-lg transition">✅ Approve Selected</button>
+                <button type="button" id="rejectSelectedBtn" disabled class="text-[10px] sm:text-xs font-bold bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white px-3 py-1.5 rounded-lg transition">❌ Reject Selected</button>
+            </div>
+            <p id="reviewBatchProgress" class="hidden text-[10px] sm:text-xs font-bold text-blue-800 bg-blue-50 border border-blue-100 rounded-lg px-2.5 py-1.5 mx-1 mb-2"></p>
             <div id="reviewTasksList" class="space-y-2 px-1"></div>
         </div>
 
@@ -1770,6 +1776,8 @@
         
         document.getElementById("deductionRuleId").value = "";
         document.getElementById("deductionValue").value = "";
+        document.getElementById("reviewBatchProgress")?.classList.add("hidden");
+        updateReviewSelection();
         
         if (currentUserLevel === "L1" || currentUserLevel === "Level 1") {
             document.getElementById("nextReviewerDiv").classList.remove("hidden");
@@ -1810,7 +1818,7 @@
                     }
                     const v2Tag = t.version > 1 ? `<span class="ml-1.5 sm:ml-2 text-[8px] sm:text-[9px] font-black text-red-600 bg-red-100 px-1 sm:px-1.5 py-0.5 rounded uppercase border border-red-200 shadow-sm shrink-0">V${t.version}</span>` : '';
 
-                    return `<div class="p-3 sm:p-4 bg-white border border-slate-200 rounded-xl mb-2 sm:mb-3 shadow-sm"><div class="flex items-center"><p class="text-xs sm:text-sm font-black text-slate-900 truncate">${escapeHTML(t.title)}</p>${v2Tag}</div><p class="text-[10px] sm:text-xs text-slate-600 mt-1 truncate" title="${escapeHTML(t.description || '')}">${escapeHTML(t.description || '')}</p><div class="flex justify-between items-center mt-2.5 sm:mt-3 gap-2"><span class="text-[8px] sm:text-[9px] font-black text-slate-500 uppercase tracking-widest bg-slate-100 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded border border-slate-200 truncate min-w-0" title="${escapeHTML(t.category)}">${escapeHTML(t.category)}</span>${evLink}</div></div>`;
+                    return `<div class="p-3 sm:p-4 bg-white border border-slate-200 rounded-xl mb-2 sm:mb-3 shadow-sm"><div class="flex items-center gap-2"><input type="checkbox" class="review-task-check w-4 h-4 shrink-0 cursor-pointer" data-task-id="${escapeHTML(t.id)}" aria-label="Select task"><p class="text-xs sm:text-sm font-black text-slate-900 truncate">${escapeHTML(t.title)}</p>${v2Tag}</div><p class="text-[10px] sm:text-xs text-slate-600 mt-1 truncate" title="${escapeHTML(t.description || '')}">${escapeHTML(t.description || '')}</p><div class="flex justify-between items-center mt-2.5 sm:mt-3 gap-2"><span class="text-[8px] sm:text-[9px] font-black text-slate-500 uppercase tracking-widest bg-slate-100 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded border border-slate-200 truncate min-w-0" title="${escapeHTML(t.category)}">${escapeHTML(t.category)}</span>${evLink}</div></div>`;
                 }).join('');
             }
         } catch (e) {}
@@ -1835,7 +1843,98 @@
         } catch(e) {}
     }
 
+    function selectedReviewTaskIds() {
+        return [...document.querySelectorAll('.review-task-check:checked')].map(el => el.dataset.taskId);
+    }
+
+    function updateReviewSelection() {
+        const count = selectedReviewTaskIds().length;
+        const label = document.getElementById('reviewSelectedCount');
+        if (label) label.textContent = `Selected: ${count}`;
+        const approveBtn = document.getElementById('approveSelectedBtn');
+        const rejectBtn = document.getElementById('rejectSelectedBtn');
+        if (approveBtn) approveBtn.disabled = count === 0;
+        if (rejectBtn) rejectBtn.disabled = count === 0;
+    }
+
+    function showReviewBatchProgress(progress) {
+        const el = document.getElementById('reviewBatchProgress');
+        if (!el || !progress) return;
+        const parts = Object.values(progress).flatMap(counts =>
+            Object.entries(counts).map(([status, count]) => `${status}: ${count}`));
+        if (!parts.length) return;
+        el.textContent = `Batch progress — ${parts.join(' · ')}`;
+        el.classList.remove('hidden');
+    }
+
+    async function submitReviewBatchItems(action) {
+        const taskIds = selectedReviewTaskIds();
+        if (!taskIds.length) return showToast("Select at least one task.", "error");
+        let comments = document.getElementById("reviewComments").value.trim();
+        const deductionRule = document.getElementById("deductionRuleId").value;
+        const deductionValue = document.getElementById("deductionValue").value;
+        const toggle = document.getElementById("hasPercentageToggle");
+        if (action === 'REJECTED') {
+            if (!comments) return showToast("Feedback Comments are required.", "error");
+            if (!deductionRule) return showToast("Select a Deduction Rule.", "error");
+            let valStr = "";
+            if (toggle && toggle.checked) {
+                if (!deductionValue) return showToast("Please enter the Percentage or Actual Value.", "error");
+                valStr = `[Value: ${deductionValue}] `;
+            }
+            comments = `[KPI Deduction: ${deductionRule}] ${valStr}${comments}`;
+        }
+        const items = taskIds.map(taskId => {
+            const item = { task_id: taskId, action: action, comments: comments };
+            if (action === 'REJECTED') item.deduction_rule = deductionRule;
+            return item;
+        });
+        try {
+            const res = await fetch(`${API_BASE}/review-batch`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ items: items })
+            });
+            if (res.status === 401) return;
+            if (res.status === 403) { showToast("Permission Denied: this task action is not available.", "error"); return; }
+            if (!res.ok) { showToast(await window.readServerError(res), "error"); return; }
+            const data = await res.json();
+            const okCount = (data.results || []).filter(r => r.ok).length;
+            const failCount = (data.results || []).length - okCount;
+            showToast(failCount
+                ? `${okCount} done, ${failCount} failed — see batch progress.`
+                : `${okCount} task(s) marked as ${action}.`,
+                failCount ? "warning" : "success");
+            // Refresh the modal list + queue; decided tasks drop out of
+            // the pending batch view on reopen.
+            loadApprovalQueue(); loadMyTasks();
+            const batchId = document.getElementById('reviewBatchId').value;
+            const submitter = document.getElementById('reviewSubmitterInfo').textContent.trim();
+            if (batchId) await openReviewModal(batchId, submitter);
+            showReviewBatchProgress(data.batch_progress);
+        } catch (e) {
+            showToast("Network Error: Could not reach server.", "error");
+        }
+    }
+
+    document.getElementById('reviewTasksList')?.addEventListener('change', event => {
+        if (event.target.classList?.contains('review-task-check')) updateReviewSelection();
+    });
+    document.getElementById('approveSelectedBtn')?.addEventListener('click', () => submitReviewBatchItems('APPROVED'));
+    document.getElementById('rejectSelectedBtn')?.addEventListener('click', () => {
+        // Rule + reason come from the Decision fields below.
+        const actionSelect = document.getElementById('reviewAction');
+        actionSelect.value = 'REJECTED';
+        actionSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        document.getElementById('deductionRuleId')?.focus();
+        showToast("Pick the deduction rule + reason, then Confirm Decision.", "warning");
+    });
+
     async function submitReview() {
+        // Selected tasks -> per-task decision; none selected -> the
+        // existing whole-batch decision below.
+        if (selectedReviewTaskIds().length) {
+            return submitReviewBatchItems(document.getElementById('reviewAction').value);
+        }
         const batchId = document.getElementById('reviewBatchId').value; 
         const action = document.getElementById('reviewAction').value;
         let comments = document.getElementById("reviewComments").value.trim(); 
