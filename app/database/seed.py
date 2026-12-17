@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import os
 import sys
@@ -966,5 +967,49 @@ async def run_seed():
                 )
 
 
+async def run_whats_new_seed() -> tuple[int, int]:
+    """Seed ONLY the what's-new launch entries (prod-safe path).
+
+    Deliberately does NOT call assert_prod_seed_allowed: it is safe
+    by construction — it inserts nothing but the 15 known
+    what's-new rows, idempotently by title (a re-run inserts 0 and
+    never resurrects an SA soft-deleted entry). The full seed stays
+    refused in production; entrypoint Step 3 runs this function
+    instead when the full seed is refused. Same advisory lock as
+    run_seed (same key) so a full seed and this path serialize
+    against each other when workers start together.
+    """
+    async with AsyncSessionLocal() as lock_db:
+        is_postgresql = lock_db.get_bind().dialect.name == "postgresql"
+        if is_postgresql:
+            await lock_db.execute(
+                text("SELECT pg_advisory_lock(:lock_key)"),
+                {"lock_key": SEED_ADVISORY_LOCK_KEY},
+            )
+        try:
+            async with AsyncSessionLocal() as db:
+                inserted, skipped = await seed_whats_new(db)
+        finally:
+            if is_postgresql:
+                await lock_db.execute(
+                    text("SELECT pg_advisory_unlock(:lock_key)"),
+                    {"lock_key": SEED_ADVISORY_LOCK_KEY},
+                )
+    print(f"What's-new launch entries: {inserted} inserted, {skipped} skipped.")
+    return inserted, skipped
+
+
 if __name__ == "__main__":
-    asyncio.run(run_seed())
+    _parser = argparse.ArgumentParser(description="Database seed")
+    _parser.add_argument(
+        "--whats-new-only",
+        action="store_true",
+        help="Seed only the what's-new launch entries (prod-safe: "
+        "no other data is touched; the full seed stays refused in "
+        "production without ALLOW_PROD_SEED=true).",
+    )
+    _args = _parser.parse_args()
+    if _args.whats_new_only:
+        asyncio.run(run_whats_new_seed())
+    else:
+        asyncio.run(run_seed())
