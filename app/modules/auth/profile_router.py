@@ -1,3 +1,4 @@
+import logging
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -6,9 +7,9 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
+from botocore.exceptions import ClientError
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -31,6 +32,9 @@ from app.modules.auth.router import limiter
 from app.modules.departments.models import UserDepartment
 from app.modules.users.avatar import avatar_color_index, avatar_initials, avatar_url
 from app.modules.users.models import OAuthAccount, User
+from app.services.storage_service import storage_service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 account_router = APIRouter()
@@ -53,6 +57,98 @@ UNKNOWN_CLIENT = "Unknown"
 REAUTHENTICATION_VALID_FOR_SECONDS = 600
 AVATAR_NOT_FOUND_DETAIL = "Avatar not found."
 INVALID_SESSION_DETAIL = "The current session is invalid."
+AVATAR_OBJECT_PREFIX = "profile-avatars"
+
+
+def _s3_available() -> bool:
+    """Object storage usable — same check as the logo pipeline."""
+    return bool(
+        getattr(storage_service, "is_available", False)
+        and getattr(storage_service, "s3_client", None)
+    )
+
+
+def _avatar_object_key(filename: str) -> str:
+    return f"{AVATAR_OBJECT_PREFIX}/{filename}"
+
+
+async def store_avatar(content: bytes, filename: str) -> str:
+    """Store normalized avatar bytes; returns "s3" or "local".
+
+    When object storage is available the bytes go ONLY to S3 — a
+    failed S3 write raises instead of silently landing on local
+    disk, so no NEW avatar ever lives on local disk only. Local
+    disk is the fallback only when S3 is not configured/available
+    (local dev, CI), exactly like the logo pipeline.
+    """
+    if _s3_available():
+        await run_in_threadpool(
+            storage_service.s3_client.put_object,
+            Bucket=storage_service.bucket_name,
+            Key=_avatar_object_key(filename),
+            Body=content,
+            ContentType=AVATAR_MEDIA_TYPE,
+        )
+        return "s3"
+    directory = _avatar_directory()
+    path = directory / filename
+    await run_in_threadpool(directory.mkdir, parents=True, exist_ok=True)
+    await run_in_threadpool(path.write_bytes, content)
+    return "local"
+
+
+async def load_avatar(filename: str | None) -> bytes | None:
+    """Read avatar bytes: S3 first, then a legacy local file.
+
+    A legacy local file (uploaded before S3) is migrated to S3 on
+    its first read after S3 becomes available — the local copy is
+    removed only after the S3 write succeeds, and a failed
+    migration never breaks the read (the bytes are still served).
+    Until that first read, the local file keeps displaying.
+    """
+    if not filename or _stored_avatar_path(filename) is None:
+        return None
+    if _s3_available():
+        try:
+            response = await run_in_threadpool(
+                storage_service.s3_client.get_object,
+                Bucket=storage_service.bucket_name,
+                Key=_avatar_object_key(filename),
+            )
+            return await run_in_threadpool(response["Body"].read)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") != "NoSuchKey":
+                logger.exception("Stored avatar could not be read from S3.")
+        except Exception:
+            logger.exception("Stored avatar could not be read from S3.")
+    path = _stored_avatar_path(filename)
+    if path is None or not path.is_file():
+        return None
+    content = await run_in_threadpool(path.read_bytes)
+    if _s3_available():
+        try:
+            await store_avatar(content, filename)
+            await run_in_threadpool(path.unlink, missing_ok=True)
+        except Exception:
+            logger.exception("Legacy avatar could not be migrated to S3.")
+    return content
+
+
+async def delete_avatar_bytes(filename: str | None) -> None:
+    """Best-effort removal from both stores; never raises."""
+    if not filename or _stored_avatar_path(filename) is None:
+        return
+    if _s3_available():
+        try:
+            await storage_service.delete_file(_avatar_object_key(filename))
+        except Exception:
+            logger.exception("Stored avatar could not be deleted from S3.")
+    path = _stored_avatar_path(filename)
+    if path is not None:
+        try:
+            await run_in_threadpool(path.unlink, missing_ok=True)
+        except Exception:
+            logger.exception("Stored avatar could not be deleted locally.")
 
 
 def _avatar_directory() -> Path:
@@ -226,13 +322,10 @@ async def upload_avatar(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
-    directory = _avatar_directory()
     filename = f"{secrets.token_hex(16)}.webp"
-    new_path = directory / filename
-    old_path = _stored_avatar_path(user.avatar_path)
+    old_filename = user.avatar_path
     try:
-        await run_in_threadpool(directory.mkdir, parents=True, exist_ok=True)
-        await run_in_threadpool(new_path.write_bytes, normalized)
+        await store_avatar(normalized, filename)
         user.avatar_path = filename
         user.avatar_updated_at = datetime.now(UTC).replace(tzinfo=None)
         db.add(AuditLog(
@@ -246,10 +339,10 @@ async def upload_avatar(
         await db.commit()
     except Exception:
         await db.rollback()
-        await run_in_threadpool(new_path.unlink, missing_ok=True)
+        await delete_avatar_bytes(filename)
         raise
-    if old_path and old_path != new_path:
-        await run_in_threadpool(old_path.unlink, missing_ok=True)
+    if old_filename and old_filename != filename:
+        await delete_avatar_bytes(old_filename)
     return {
         "avatar_url": (
             f"{ACCOUNT_AVATAR_URL}/{filename}"
@@ -260,7 +353,6 @@ async def upload_avatar(
 
 @router.get(
     "/me/avatar",
-    response_class=FileResponse,
     responses={
         401: {"description": "Unauthorized"},
         403: {"description": "Forbidden"},
@@ -268,11 +360,11 @@ async def upload_avatar(
     },
 )
 async def get_avatar(user: Annotated[User, Depends(get_current_user)]):
-    image_path = _stored_avatar_path(user.avatar_path)
-    if image_path is None or not image_path.is_file():
+    content = await load_avatar(user.avatar_path)
+    if content is None:
         raise HTTPException(status_code=404, detail=AVATAR_NOT_FOUND_DETAIL)
-    return FileResponse(
-        image_path,
+    return Response(
+        content,
         media_type=AVATAR_MEDIA_TYPE,
         headers=AVATAR_RESPONSE_HEADERS,
     )
@@ -293,8 +385,8 @@ async def delete_avatar(
     user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    old_path = _stored_avatar_path(user.avatar_path)
-    if old_path is None:
+    old_filename = user.avatar_path
+    if not old_filename:
         raise HTTPException(status_code=404, detail=AVATAR_NOT_FOUND_DETAIL)
     user.avatar_path = None
     user.avatar_updated_at = None
@@ -306,13 +398,12 @@ async def delete_avatar(
         ip_address=request.client.host if request.client else None,
     ))
     await db.commit()
-    await run_in_threadpool(old_path.unlink, missing_ok=True)
+    await delete_avatar_bytes(old_filename)
     return {"status": "deleted"}
 
 
 @router.get(
     "/avatars/{filename}",
-    response_class=FileResponse,
     responses={
         401: {"description": "Unauthorized"},
         403: {"description": "Forbidden"},
@@ -339,15 +430,11 @@ async def get_account_avatar(
     # existence leak).
     if owner:
         await enforce_user_scope(db, user, owner)
-    image_path = _stored_avatar_path(filename) if owner else None
-    if (
-        image_path is None
-        or filename != image_path.name
-        or not image_path.is_file()
-    ):
+    content = await load_avatar(filename) if owner else None
+    if content is None:
         raise HTTPException(status_code=404, detail=AVATAR_NOT_FOUND_DETAIL)
-    return FileResponse(
-        image_path,
+    return Response(
+        content,
         media_type=AVATAR_MEDIA_TYPE,
         headers=AVATAR_RESPONSE_HEADERS,
     )
