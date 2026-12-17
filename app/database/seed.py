@@ -113,6 +113,17 @@ PERMISSION_CATALOG = [
     ("tasks.reject", "Reject tasks"), ("tasks.return", "Return tasks"),
     (KPI_VIEW_PERMISSION, "View KPIs"), ("kpi.create", "Create KPIs"), ("kpi.edit", "Edit KPIs"),
     ("kpi.delete", "Delete KPIs"), ("kpi.calculate", "Calculate KPIs"),
+    # Granular split (2026-12-17): children of kpi.create / kpi.edit.
+    # Parent grants still satisfy child checks (PERMISSION_PARENTS),
+    # so existing access is unchanged; SA/Admin defaults include all.
+    ("kpi.formula.create", "Create KPI formulas"),
+    ("kpi.formula.edit", "Edit KPI formulas"),
+    ("kpi.period.create", "Create KPI periods"),
+    ("kpi.period.edit", "Edit KPI periods"),
+    ("kpi.action_plan.create", "Create action plans"),
+    ("kpi.action_plan.edit", "Edit action plans"),
+    ("kpi.target.edit", "Edit KPI targets"),
+    ("kpi.upload", "Upload KPI workbook"),
     (REPORT_VIEW_PERMISSION, "View reports"), ("report.export", "Export reports"),
     (DEPARTMENT_VIEW_PERMISSION, "View departments"), ("department.create", "Create departments"),
     ("department.edit", "Edit departments"), ("department.delete", "Delete departments"),

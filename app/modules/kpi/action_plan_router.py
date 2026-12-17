@@ -71,7 +71,7 @@ async def submit_action_plan(
     current_user: User = Depends(get_current_user)
 ):
     """ဝန်ထမ်းမှ မိမိ၏ ရမှတ်နိမ့်သော KPI အတွက် Action Plan တင်ပြရန်"""
-    enforce_permission(current_user, "kpi.create")
+    enforce_permission(current_user, "kpi.action_plan.create")
     
     # 🌟 SECURITY: Check if record exists AND belongs to the user
     record = (await db.execute(
@@ -202,9 +202,9 @@ async def review_action_plan(
         )
     )).scalars().first()
     if not plan:
-        enforce_permission(current_user, "kpi.edit")
+        enforce_permission(current_user, "kpi.action_plan.edit")
         raise HTTPException(status_code=404, detail="Action Plan not found.")
-    if not has_effective_permission(current_user, "kpi.edit"):
+    if not has_effective_permission(current_user, "kpi.action_plan.edit"):
         owner_depts = (await db.execute(
             select(UserDepartment.department_id).where(
                 UserDepartment.user_id == plan.user_id,

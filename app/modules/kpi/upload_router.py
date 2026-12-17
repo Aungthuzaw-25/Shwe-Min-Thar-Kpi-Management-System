@@ -886,7 +886,7 @@ async def list_import_periods(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    enforce_permission(current_user, "kpi.create")
+    enforce_permission(current_user, "kpi.upload")
     periods = (
         await db.execute(
             select(KPIPeriod)
@@ -1105,7 +1105,7 @@ async def upload_monthly_kpi_data(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    enforce_permission(current_user, "kpi.create")
+    enforce_permission(current_user, "kpi.upload")
     try:
         workbook = await _read_upload_dataframe(file)
         period = await _resolve_period(
@@ -1202,7 +1202,7 @@ async def list_upload_jobs(
     """Own upload jobs, newest first (Super Admin sees all). No
     rate limit — the Frontend polls the detail endpoint, and the
     list is the history view."""
-    enforce_permission(current_user, "kpi.create")
+    enforce_permission(current_user, "kpi.upload")
     conditions = [KpiUploadJob.is_deleted.is_(False)]
     if not _is_super_admin(current_user):
         conditions.append(KpiUploadJob.owner_id == current_user.id)
@@ -1232,7 +1232,7 @@ async def get_upload_job(
     """One upload job. Not the owner and not a Super Admin → 404
     (the job's existence is not leaked). No rate limit — the
     Frontend polls this every 2s while QUEUED/RUNNING."""
-    enforce_permission(current_user, "kpi.create")
+    enforce_permission(current_user, "kpi.upload")
     job = await db.get(KpiUploadJob, job_id)
     if job is None or (
         job.owner_id != current_user.id and not _is_super_admin(current_user)
