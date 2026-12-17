@@ -54,6 +54,19 @@ class TaskReviewInput(BaseModel):
     comments: str = Field(..., description="စစ်ဆေးသည့် မှတ်ချက် (Delay/Reject တွင် မဖြစ်မနေ ထည့်ရန်)")
     deduction_rule: str | None = Field(None, description="Reject လုပ်ပါက KPI ဖြတ်မည့် ခေါင်းစဉ်")
 
+class ReviewBatchItem(BaseModel):
+    task_id: UUID
+    action: Literal["APPROVED", "REJECTED", "DELAY"]
+    comments: str = ""
+    deduction_rule: str | None = None
+
+
+class ReviewBatchRequest(BaseModel):
+    """Per-task decisions in one call (Zenn option 1): approve the
+    good ones, reject only the wrong ones with rule + reason each."""
+    items: list[ReviewBatchItem] = Field(..., min_length=1, max_length=100)
+
+
 class TaskReviewResponse(BaseModel):
     id: UUID
     task_id: UUID
