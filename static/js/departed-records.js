@@ -380,7 +380,7 @@
             const st = await api('/api/v1/system/retention/lock-status?year=' + encodeURIComponent(year));
             const gate = function (ok, label) {
                 return '<div class="flex items-center gap-2 text-xs sm:text-sm font-semibold ' + (ok ? 'text-emerald-700' : 'text-slate-500') + '">' +
-                    '<span>' + (ok ? '✅' : '⏳') + '</span><span>' + label + '</span></div>';
+                    '<span>' + (ok ? '✅' : '⏳') + '</span><span>' + esc(label) + '</span></div>';
             };
             const reasons = [];
             if (!st.year_ended) reasons.push('The year ' + year + ' has not ended yet.');
