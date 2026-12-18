@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -21,6 +21,35 @@ from app.modules.users.models import Role, User, UserPermissionOverride
 from app.services.activity_service import record_activity
 
 timezone = APPLICATION_TIMEZONE
+
+
+def apply_late_flag(task: Task, now: datetime | None = None) -> None:
+    """Shared late logic (gap G4): submitting past due_date + grace
+    marks the task late for the timeliness deduction. Used by both
+    the single-submit and batch-submit paths.
+
+    Timeliness is ONLY for supervisor-assigned tasks (Zenn design):
+    an employee's own daily task (assigner == owner) never counts,
+    even if it somehow carries a due_date."""
+    if (
+        getattr(task, "assigner_id", None) is not None
+        and str(task.assigner_id) == str(getattr(task, "owner_id", None))
+    ):
+        task.is_late = False
+        task.late_days = 0
+        return
+    if not getattr(task, "due_date", None):
+        return
+    current_time = now or datetime.now(UTC)
+    due = task.due_date if task.due_date.tzinfo else task.due_date.replace(tzinfo=UTC)
+    days_late = (current_time - due).days
+    grace_allowed = getattr(task, "grace_period_days", 0) or 0
+    if days_late > grace_allowed:
+        task.is_late = True
+        task.late_days = days_late - grace_allowed
+    else:
+        task.is_late = False
+        task.late_days = 0
 
 
 async def _authorize_reviewer(
@@ -70,10 +99,12 @@ async def create_task(db: AsyncSession, task_in: TaskCreate, current_user_id: UU
         new_task = Task(
             title=task_in.title,
             description=task_in.description,
-            category=task_in.category, 
+            category=task_in.category,
             status=TaskStatus.DRAFT,
-            due_date=task_in.due_date,
-            owner_id=current_user_id
+            # Own daily task: no due date, no late penalty (design).
+            due_date=None,
+            owner_id=current_user_id,
+            assigner_id=current_user_id
         )
         db.add(new_task)
         if hasattr(db, "flush"):
@@ -111,6 +142,7 @@ async def submit_task(db: AsyncSession, task_id: UUID, current_user_id: UUID) ->
     
     try:
         task.status = TaskStatus.PENDING_L1
+        apply_late_flag(task)
         record_activity(
             db,
             actor_id=current_user_id,

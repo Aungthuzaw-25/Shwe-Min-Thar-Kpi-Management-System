@@ -495,7 +495,7 @@ async def _collect_deductions(db, user, formula, period_start, period_end):
     comments = await _rejection_comments(db, l2, l1)
     counts, values, rejected_task_ids = _parse_rejection_comments(comments)
     late_count = await _late_task_count(
-        db, user, date_filter, rejected_task_ids
+        db, user, date_filter, rejected_task_ids, period_end
     )
     if late_count:
         late_name = _late_category_name(formula)
@@ -537,19 +537,78 @@ def _parse_rejection_comments(comments):
     return counts, values, rejected_task_ids
 
 
-async def _late_task_count(db, user, date_filter, rejected_task_ids) -> int:
+async def _late_task_count(db, user, date_filter, rejected_task_ids, period_end=None) -> int:
     late_query = select(func.count(Task.id)).where(
         Task.owner_id == user.id, Task.is_late == True, Task.is_deleted == False,
+        # Timeliness is only for supervisor-assigned tasks (design);
+        # own daily tasks (assigner == owner) never count.
+        Task.assigner_id != Task.owner_id,
         date_filter,
         _late_task_rejection_filter(rejected_task_ids),
     )
-    return (await db.execute(late_query)).scalar() or 0
+    submitted_late = (await db.execute(late_query)).scalar() or 0
+    return submitted_late + await _never_submitted_late_count(
+        db, user, date_filter, period_end
+    )
+
+
+async def _never_submitted_late_count(db, user, date_filter, period_end) -> int:
+    """Gap G2: a task past due_date + grace that was never submitted
+    (still DRAFT) counts as late at calculation. is_late is only set
+    on submit, so without this an employee who never submits escapes
+    the timeliness deduction entirely."""
+    if period_end is None:
+        return 0
+    from app.modules.tasks.models.task import TaskStatus
+
+    rows = (
+        await db.execute(
+            select(Task.due_date, Task.grace_period_days).where(
+                Task.owner_id == user.id,
+                Task.status == TaskStatus.DRAFT,
+                Task.is_deleted == False,
+                Task.due_date.isnot(None),
+                # Assigned tasks only — own daily tasks never count
+                # into timeliness (design).
+                Task.assigner_id != Task.owner_id,
+                date_filter,
+            )
+        )
+    ).all()
+    now = datetime.now(UTC)
+    cutoff = min(now, as_application_time(period_end).astimezone(UTC))
+    count = 0
+    for due_date, grace_days in rows:
+        due = due_date if due_date.tzinfo else due_date.replace(tzinfo=UTC)
+        if (cutoff - due).days > (grace_days or 0):
+            count += 1
+    return count
 
 
 def _late_task_rejection_filter(rejected_task_ids):
     if rejected_task_ids:
         return ~Task.id.in_(rejected_task_ids)
     return True
+
+
+def _strip_manual_timeliness(formula, manual_data: dict) -> dict:
+    """Gap G3: the timeliness count is auto-calculated from tasks.
+    A manual workbook value for the timeliness category or its rules
+    is IGNORED (not added), so an admin entering the late count in
+    the template cannot double it."""
+    if not manual_data:
+        return manual_data
+    late_keys = {standardize_key(_late_category_name(formula))}
+    for category in formula.categories or []:
+        if standardize_key(category.get("name", "")) in late_keys:
+            for deduction in category.get("deductions") or []:
+                if isinstance(deduction, dict) and deduction.get("name"):
+                    late_keys.add(standardize_key(deduction["name"]))
+    return {
+        key: value
+        for key, value in manual_data.items()
+        if standardize_key(key) not in late_keys
+    }
 
 
 def _late_category_name(formula) -> str:
@@ -1150,7 +1209,9 @@ class KPICalculationEngine:
                 )
                 return None
             counts, values = await _collect_deductions(db, user, formula, period_start, period_end)
-            merged_data = _merge_kpi_data(values, counts, task_data or {})
+            merged_data = _merge_kpi_data(
+                values, counts, _strip_manual_timeliness(formula, task_data or {})
+            )
             target_month_str = as_application_time(period_start).strftime("%Y-%m")
             # One Target load per (department, month) shared by
             # scoring and exceedance — the two passes used to run

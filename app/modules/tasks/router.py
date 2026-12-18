@@ -618,6 +618,11 @@ async def create_new_task(payload: TaskCreate, db: AsyncSession = Depends(get_db
         task_data['category_id'], task_data['formula_id'] = await resolve_task_tag(
             db, target_user_id, task_data.get('category'), payload.formula_id
         )
+        if str(target_user_id) == str(current_user.id):
+            # Own daily task: no due date, no late penalty (design —
+            # timeliness is only for supervisor-assigned tasks).
+            task_data['due_date'] = None
+            task_data['grace_period_days'] = 0
         
         task = await task_repo.create_task(db, task_data)
         db.add(TaskHistory(task_id=task.id, changed_by=current_user.id, action="CREATED", old_value="NONE", new_value=TaskStatus.DRAFT.value, remarks="Task အသစ်ဖန်တီးခြင်း"))
@@ -700,8 +705,9 @@ async def _create_bulk_task_item(
             )
         task_data["grace_period_days"] = int(task_data.get("grace_period_days", 0) or 0)
     else:
-        task_data["grace_period_days"] = int(task_data.get("grace_period_days", 0) or 0)
-        task_data["due_date"] = task_data.get("due_date")
+        # Own daily task: no due date, no late penalty (design).
+        task_data["grace_period_days"] = 0
+        task_data["due_date"] = None
 
     if (
         "due_date" in task_data
@@ -1013,21 +1019,8 @@ async def submit_task_batch(payload: BatchSubmitRequest, db: AsyncSession = Depe
             t.batch_id = batch.id
             t.assigner_id = payload.reviewer_id
             t.status = TaskStatus.PENDING_L1
-            
-            # 🌟 CORE FIX: Grace Period & Late Penalty Logic
-            # due_date ရှိသော Assigned Task များအတွက်သာ အလုပ်လုပ်မည်
-            if getattr(t, 'due_date', None):
-                t_due = t.due_date if t.due_date.tzinfo else t.due_date.replace(tzinfo=UTC)
-                diff = current_time - t_due
-                days_late = diff.days
-                
-                grace_allowed = getattr(t, 'grace_period_days', 0)
-                if days_late > grace_allowed:
-                    t.is_late = True
-                    t.late_days = days_late - grace_allowed
-                else:
-                    t.is_late = False
-                    t.late_days = 0
+            # Late flag already applied in workflow_repo before the
+            # assigner overwrite (assigned tasks only).
 
             db.add(TaskHistory(
                 task_id=t.id, changed_by=current_user.id, action="SUBMITTED_BATCH", 

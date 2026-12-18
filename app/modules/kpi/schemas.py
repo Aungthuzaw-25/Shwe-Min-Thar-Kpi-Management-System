@@ -17,8 +17,10 @@ def _is_timeliness_category_name(name: str) -> bool:
     return (
         normalized == TIMELINESS_CATEGORY_NAME.lower()
         or "အချိန်မှီ" in normalized
+        or "အချိန်မီ" in normalized
         or "နောက်ကျ" in normalized
         or "late submission" in normalized
+        or "timeliness" in normalized
         or "late" in normalized
     )
 
@@ -42,6 +44,23 @@ def _normalize_timeliness_category(categories: list["KPICategoryConfig"]) -> lis
     return normalized
 
 
+def _default_timeliness_deductions() -> list["KPIDeductionItem"]:
+    """Default late bands (Zenn, 2026-12-17): late count >=1 deducts
+    2, >=3 deducts 4 (the engine takes the highest applicable band).
+    Without a rule the category scored full marks no matter how many
+    late tasks the engine counted (gap G1)."""
+    return [
+        KPIDeductionItem(
+            name=TIMELINESS_CATEGORY_NAME,
+            measure_type="count",
+            rules=[
+                KPIDeductionRule(operator=">=", value=1, deduct_score=2),
+                KPIDeductionRule(operator=">=", value=3, deduct_score=4),
+            ],
+        )
+    ]
+
+
 def _new_timeliness_category() -> "KPICategoryConfig":
     return KPICategoryConfig(
         name=TIMELINESS_CATEGORY_NAME,
@@ -49,7 +68,7 @@ def _new_timeliness_category() -> "KPICategoryConfig":
         weight=0.01,
         max_score=5.0,
         evaluation_type="DEDUCTION",
-        deductions=[],
+        deductions=_default_timeliness_deductions(),
     )
 
 
@@ -86,6 +105,10 @@ def _normalize_single_timeliness_category(
     category.description = category.description or TIMELINESS_CATEGORY_DESCRIPTION
     category.weight = max(float(category.weight), 0.01)
     category.evaluation_type = "DEDUCTION"
+    if not category.deductions:
+        # A timeliness category with no rule never deducts (G1) —
+        # fill the default bands on save.
+        category.deductions = _default_timeliness_deductions()
 
 
 def _normalize_timeliness_categories(

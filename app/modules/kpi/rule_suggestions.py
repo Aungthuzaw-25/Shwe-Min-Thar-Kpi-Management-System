@@ -66,8 +66,10 @@ def _is_system_timeliness_category(name: str) -> bool:
     return (
         normalized == "အချိန်မှီမတင်ပြခြင်း"
         or "အချိန်မှီ" in normalized
+        or "အချိန်မီ" in normalized
         or "နောက်ကျ" in normalized
         or "late submission" in normalized
+        or "timeliness" in normalized
         or "late" in normalized
     )
 
