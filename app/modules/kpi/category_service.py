@@ -10,11 +10,15 @@ from app.modules.users.models import Position, User
 
 
 def _normalized_level(value) -> str:
-    return str(value or "").strip().upper().replace("LEVEL ", "")
+    from app.core.normalize import normalize_level
+
+    return normalize_level(value) or ""
 
 
 def _normalized_name(value) -> str:
-    return str(value or "").strip().casefold()
+    from app.core.normalize import normalize_key
+
+    return normalize_key(value)
 
 
 def _formula_categories(formula: KPIFormula) -> set[str]:

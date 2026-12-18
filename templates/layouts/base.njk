@@ -62,6 +62,7 @@
          before any classic page script can issue a request, and
          api-fetch.js defines a global page scripts may call at parse
          time — both are small IIFEs, so deferring them buys nothing. -->
+    <script src="/static/js/shared-utils.js"></script>
     <script src="/static/js/csp-event-bridge.js" defer></script>
     <script src="/static/js/csrf.js"></script>
     <script src="/static/js/sidebar-collapse.js" defer></script>

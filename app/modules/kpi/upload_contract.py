@@ -27,11 +27,10 @@ class HeaderContract:
         return frozenset(field.key for field in metric_headers_for_formula(formula))
 
 
-def normalize_header(value: Any) -> str:
-    """Normalize case and whitespace without discarding punctuation or wording."""
-    if value is None:
-        return ""
-    return re.sub(r"\s+", " ", str(value).strip().casefold())
+def normalize_header(value) -> str:
+    from app.core.normalize import normalize_key
+
+    return normalize_key(value)
 
 
 def _category_entries(formula: Any) -> list[dict[str, Any]]:

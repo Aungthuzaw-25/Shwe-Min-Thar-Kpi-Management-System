@@ -32,11 +32,7 @@
   let countupTimer = 0;
   let monthlyChartTimer = 0;
 
-  function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (character) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;",
-    })[character]);
-  }
+  const escapeHTML = window.escapeHTML;
 
   function count(value) {
     const numeric = finiteNumber(value);

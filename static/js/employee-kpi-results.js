@@ -16,11 +16,7 @@
   let selectedPeriodId = null;
   let currentDateRange = null;
 
-  function escapeHTML(value) {
-    return String(value ?? '').replace(/[&<>"']/g, char => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
-    }[char]));
-  }
+  const escapeHTML = window.escapeHTML;
 
   function listEmpty(message) {
     return `<p class="exec-empty">${message}</p>`;

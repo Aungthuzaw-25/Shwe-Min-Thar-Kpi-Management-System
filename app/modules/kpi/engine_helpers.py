@@ -18,9 +18,9 @@ from app.modules.targets.models import Target
 
 def standardize_key(key_str: str) -> str:
     """Normalize category/rule names for Excel vs workflow matching."""
-    if not key_str:
-        return ""
-    return re.sub(r"\s+", " ", str(key_str).strip().lower())
+    from app.core.normalize import normalize_key
+
+    return normalize_key(key_str)
 
 
 def missing_target_actuals(formula, task_data: dict | None) -> bool:

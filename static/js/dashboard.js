@@ -49,49 +49,7 @@
   window._TOKEN = TOKEN;
 
   // ---- Toast Notifications ----
-  function showToast(message, type = 'info', duration = 4000) {
-    const container = document.getElementById('toastContainer');
-    if (!container) return;
-
-    const icons = { success: 'fa-check-circle', error: 'fa-exclamation-circle', warning: 'fa-exclamation-triangle', info: 'fa-info-circle' };
-    const icon = icons[type] || icons.info;
-    const id = 'toast-' + Date.now();
-
-    const toast = document.createElement('div');
-    toast.className = `toast-custom ${type}`;
-    toast.id = id;
-
-    const header = document.createElement('div');
-    header.className = 'toast-header';
-    const iconElement = document.createElement('i');
-    iconElement.className = `fas ${icon} me-2`;
-    const title = document.createElement('strong');
-    title.className = 'me-auto';
-    title.textContent = 'KPI System';
-    const time = document.createElement('small');
-    time.textContent = new Date().toLocaleTimeString();
-    const closeButton = document.createElement('button');
-    closeButton.type = 'button';
-    closeButton.className = 'btn-close btn-close-white';
-    closeButton.dataset.bsDismiss = 'toast';
-    closeButton.setAttribute('aria-label', 'Close');
-    closeButton.addEventListener('click', () => toast.remove());
-    header.append(iconElement, title, time, closeButton);
-
-    const body = document.createElement('div');
-    body.className = 'toast-body small';
-    body.textContent = message;
-    toast.append(header, body);
-    container.appendChild(toast);
-
-    setTimeout(() => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.classList.add('toast-exit');
-        setTimeout(() => el.remove(), 300);
-      }
-    }, duration);
-  }
+  const showToast = window.showToast;
 
   window.showToast = showToast;
 

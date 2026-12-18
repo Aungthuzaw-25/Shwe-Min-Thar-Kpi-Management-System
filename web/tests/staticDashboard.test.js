@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 const repositoryRoot = new URL("../../", import.meta.url);
 
 async function loadDashboardScript(fetchImpl) {
-  const source = await readFile(new URL("static/js/dashboard.js", repositoryRoot), "utf8");
+  const source = (await readFile(new URL("static/js/shared-utils.js", repositoryRoot), "utf8")) + (await readFile(new URL("static/js/dashboard.js", repositoryRoot), "utf8"));
   const inputListeners = new Map();
   const search = {
     value: "",
