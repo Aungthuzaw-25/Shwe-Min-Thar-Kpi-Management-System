@@ -672,6 +672,9 @@ async def update_super_admin(
     if payload.last_name is not None:
         user.last_name = payload.last_name.strip() or user.last_name
     if payload.email is not None:
+        if payload.email.lower() != user.email.lower():
+            # Email change revokes live sessions (identity binding).
+            await revoke_user_authentication(db, user.id)
         user.email = payload.email.lower()
     if payload.is_active is not None:
         user.is_active = payload.is_active
@@ -1071,6 +1074,9 @@ async def _validate_user_update_email(
     existing = (await db.execute(select(User).where(User.email == payload.email))).scalars().first()
     if existing:
         raise HTTPException(status_code=400, detail="This email address is already registered to another account (active or deleted).")
+    # Email change revokes live sessions (identity binding): old
+    # tokens must not survive onto the new address or a reused one.
+    await revoke_user_authentication(db, user.id)
 
 
 async def _validate_user_update_department(
