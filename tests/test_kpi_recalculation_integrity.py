@@ -174,6 +174,9 @@ async def _run_integrity_scenario(database_path):
                     title="Late source task",
                     category="Late Submission",
                     owner_id=user.id,
+                    # Supervisor-assigned (assigner != owner): timeliness
+                    # counts assigned tasks only (Zenn model).
+                    assigner_id=uuid4(),
                     due_date=period_start + timedelta(days=5),
                     is_late=True,
                     late_days=1,

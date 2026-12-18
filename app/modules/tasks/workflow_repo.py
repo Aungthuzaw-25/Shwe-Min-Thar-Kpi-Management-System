@@ -50,6 +50,12 @@ async def submit_task_batch(
 
         for task in tasks:
             task.batch_id = batch.id
+            # Late flag BEFORE assigner_id is overwritten with the
+            # reviewer: timeliness counts supervisor-assigned tasks
+            # only (assigner != owner), never own daily tasks.
+            from app.modules.tasks.service import apply_late_flag
+
+            apply_late_flag(task)
             task.assigner_id = reviewer_id
             old_status = getattr(task.status, 'value', str(task.status))
             task.status = TaskStatus.PENDING_L1

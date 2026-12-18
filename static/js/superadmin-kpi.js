@@ -878,7 +878,7 @@ const API_BASE = "/api/v1/kpi";
 
     function isSystemTimelinessCategoryName(name) {
         const normalized = (name || '').trim().toLowerCase();
-        return normalized === 'အချိန်မှီမတင်ပြခြင်း' || normalized.includes('အချိန်မှီ') || normalized.includes('နောက်ကျ') || normalized.includes('late submission') || normalized.includes('late');
+        return normalized === 'အချိန်မှီမတင်ပြခြင်း' || normalized.includes('အချိန်မှီ') || normalized.includes('အချိန်မီ') || normalized.includes('နောက်ကျ') || normalized.includes('late submission') || normalized.includes('timeliness') || normalized.includes('late');
     }
 
     // Category-name suggestions for the Formula Builder. The engine only
@@ -1402,7 +1402,7 @@ const API_BASE = "/api/v1/kpi";
         payload.categories.forEach(cat => {
             const catName = String(cat.name || '').trim();
             const normalized = catName.toLowerCase();
-            if (catName === 'အချိန်မှီမတင်ပြခြင်း' || normalized.includes('အချိန်မှီ') || normalized.includes('နောက်ကျ') || normalized.includes('late submission') || normalized.includes('late')) {
+            if (isSystemTimelinessCategoryName(catName)) {
                 cat.name = 'အချိန်မှီမတင်ပြခြင်း';
                 hasLateCategory = true;
                 if (Number.parseFloat(cat.weight) >= 0.01 || Number.parseFloat(cat.weight) >= 1) {
