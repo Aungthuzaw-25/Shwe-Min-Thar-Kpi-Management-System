@@ -21,17 +21,24 @@ class _ScalarResult:
 
 class _FakeSession:
     def __init__(self, existing_names):
-        self.existing_names = existing_names
+        # Registry rows (name + kind), like real KpiCategory rows.
+        self.rows = {
+            name: SimpleNamespace(name=name, kind="CUSTOM")
+            for name in existing_names
+        }
         self.added = []
         self.flush_count = 0
 
     async def execute(self, _statement):
-        return _ScalarResult(self.existing_names)
+        return _ScalarResult(list(self.rows.values()))
+
+    def add(self, value):
+        self.added.append(value)
+        self.rows[value.name] = value
 
     def add_all(self, values):
-        values = list(values)
-        self.added.extend(values)
-        self.existing_names.update(category.name for category in values)
+        for value in values:
+            self.add(value)
 
     async def flush(self):
         self.flush_count += 1
@@ -109,7 +116,7 @@ async def test_formula_categories_are_upserted_without_duplicates():
     )
 
     assert [category.name for category in db.added] == ["Performance", "Quality"]
-    assert db.flush_count == 1
+    assert db.flush_count == 2
 
 
 @pytest.mark.asyncio

@@ -96,9 +96,56 @@ def _target_metric_headers(
             _add_field(fields, MetricHeader(label=label, key=key, source="target category"))
 
 
+FIXED_KIND_LABELS = {
+    "ATTENDANCE": "Attendance",
+    "DISCIPLINE": "Discipline / Compliance",
+    "TARGET": "Target Actual",
+}
+
+
+def _fixed_kind_headers(categories: list[dict[str, Any]]):
+    """Fixed-column mapping (Option A) or None for legacy template.
+
+    Eligible when each fixed kind appears at most once and no CUSTOM
+    category carries upload-fed deduction rules. TIMELINESS is auto.
+    The fixed label is what humans see; the key stays the underlying
+    rule/category key the engine already understands.
+    """
+    by_kind: dict[str, list[dict[str, Any]]] = {}
+    for category in categories:
+        kind = str(category.get("kind") or "CUSTOM").upper()
+        by_kind.setdefault(kind, []).append(category)
+    for kind in FIXED_KIND_LABELS:
+        if len(by_kind.get(kind, [])) > 1:
+            return None
+    for category in by_kind.get("CUSTOM", []):
+        if category.get("deductions"):
+            return None
+    if not any(kind in by_kind for kind in FIXED_KIND_LABELS):
+        return None
+    fields: dict[str, MetricHeader] = {}
+    for kind, label in FIXED_KIND_LABELS.items():
+        for category in by_kind.get(kind, []):
+            if kind == "TARGET":
+                key = normalize_header(category.get("name"))
+            else:
+                deductions = category.get("deductions") or []
+                if len(deductions) != 1:
+                    return None
+                key = normalize_header(deductions[0].get("name"))
+            if key:
+                _add_field(
+                    fields, MetricHeader(label=label, key=key, source=f"kind:{kind}")
+                )
+    return fields
+
+
 def metric_headers_for_formula(formula: Any) -> tuple[MetricHeader, ...]:
     """Build formula columns from persisted scoring rules and category metadata."""
     categories = _category_entries(formula)
+    fixed = _fixed_kind_headers(categories)
+    if fixed is not None:
+        return tuple(fixed[key] for key in sorted(fixed))
     fields = _rule_metric_headers(
         categories, getattr(formula, "scoring_rules", None)
     )
