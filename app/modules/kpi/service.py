@@ -53,23 +53,36 @@ def _category_name(category) -> str:
 
 
 async def _sync_formula_categories(db: AsyncSession, categories) -> None:
-    """Upsert formula category names into the shared task category lookup."""
-    names = {_category_name(category) for category in (categories or [])}
-    names.discard("")
-    if not names:
+    """Upsert formula categories (name + kind) into the registry."""
+    kind_by_name = {}
+    for category in categories or []:
+        name = _category_name(category)
+        if not name:
+            continue
+        kind = (
+            category.get("kind")
+            if isinstance(category, dict)
+            else getattr(category, "kind", None)
+        )
+        kind_by_name[name] = kind or "CUSTOM"
+    if not kind_by_name:
         return
 
-    existing_names = set(
-        (
+    existing = {
+        row.name: row
+        for row in (
             await db.execute(
-                select(KpiCategory.name).where(KpiCategory.name.in_(names))
+                select(KpiCategory).where(KpiCategory.name.in_(kind_by_name))
             )
         ).scalars().all()
-    )
-    missing_names = names - existing_names
-    if missing_names:
-        db.add_all(KpiCategory(name=name) for name in sorted(missing_names))
-        await db.flush()
+    }
+    for name, kind in sorted(kind_by_name.items()):
+        row = existing.get(name)
+        if row is None:
+            db.add(KpiCategory(name=name, kind=kind))
+        elif getattr(row, "kind", None) != kind:
+            row.kind = kind
+    await db.flush()
 
 
 async def _resolve_formula_position(

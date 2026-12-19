@@ -21,6 +21,12 @@ def _normalized_name(value) -> str:
     return normalize_key(value)
 
 
+# Kinds fed by month-end Admin Excel / auto timeliness — never
+# pickable for a task (Zenn model). Only CUSTOM categories appear
+# in the L2 task category picker.
+TASK_PICKER_EXCLUDED_KINDS = {"ATTENDANCE", "DISCIPLINE", "TARGET", "TIMELINESS"}
+
+
 def _formula_categories(formula: KPIFormula) -> set[str]:
     raw_categories = formula.categories
     if isinstance(raw_categories, str):
@@ -33,6 +39,13 @@ def _formula_categories(formula: KPIFormula) -> set[str]:
 
     names = set()
     for category in raw_categories:
+        kind = (
+            category.get("kind")
+            if isinstance(category, dict)
+            else getattr(category, "kind", None)
+        )
+        if str(kind or "CUSTOM").upper() in TASK_PICKER_EXCLUDED_KINDS:
+            continue
         name = category.get("name") if isinstance(category, dict) else getattr(category, "name", None)
         if isinstance(name, str) and name.strip():
             names.add(name.strip())

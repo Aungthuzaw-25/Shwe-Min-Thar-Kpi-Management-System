@@ -69,6 +69,7 @@ def _new_timeliness_category() -> "KPICategoryConfig":
         max_score=5.0,
         evaluation_type="DEDUCTION",
         deductions=_default_timeliness_deductions(),
+        kind="TIMELINESS",
     )
 
 
@@ -105,6 +106,7 @@ def _normalize_single_timeliness_category(
     category.description = category.description or TIMELINESS_CATEGORY_DESCRIPTION
     category.weight = max(float(category.weight), 0.01)
     category.evaluation_type = "DEDUCTION"
+    category.kind = "TIMELINESS"
     if not category.deductions:
         # A timeliness category with no rule never deducts (G1) —
         # fill the default bands on save.
@@ -231,6 +233,24 @@ class KPICategoryConfig(BaseModel):
     )
 
     deductions: list[KPIDeductionItem] | None = []
+
+    # Upload-simplification kind tag (Option A): fixed upload columns
+    # map by kind, not name. Default CUSTOM keeps old payloads working.
+    kind: Literal["ATTENDANCE", "DISCIPLINE", "TARGET", "CUSTOM", "TIMELINESS"] = Field(
+        "CUSTOM", description="Upload mapping kind"
+    )
+
+    @model_validator(mode="after")
+    def _validate_kind_matches_evaluation_type(self):
+        # Legacy payloads omit kind (default CUSTOM) — a TARGET
+        # evaluation implies kind TARGET, infer instead of rejecting.
+        if self.kind == "CUSTOM" and self.evaluation_type == "TARGET":
+            self.kind = "TARGET"
+        if (self.kind == "TARGET") != (self.evaluation_type == "TARGET"):
+            raise ValueError(
+                "kind TARGET requires evaluation_type TARGET and vice versa."
+            )
+        return self
 
 class PeriodMonthRange(BaseModel):
     """Custom range: one period per month, start through end

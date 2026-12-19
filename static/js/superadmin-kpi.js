@@ -834,6 +834,28 @@ const API_BASE = "/api/v1/kpi";
             metricsSection.classList.remove('hidden');
             directionField?.classList.add('hidden');
         }
+        // kind TARGET <=> evaluation_type TARGET (backend validates):
+        // keep the kind select in sync without clobbering a chosen
+        // Attendance/Discipline/Custom tag on DEDUCTION.
+        const kindSelect = catBlock.querySelector('.cat-kind');
+        if (kindSelect && !kindSelect.disabled) {
+            if (selectEl.value === 'TARGET') {
+                kindSelect.value = 'TARGET';
+            } else if (kindSelect.value === 'TARGET') {
+                kindSelect.value = 'CUSTOM';
+            }
+        }
+    }
+
+    function handleKindChange(selectEl) {
+        const catBlock = selectEl.closest('.cat-block');
+        const typeSelect = catBlock.querySelector('.cat-eval-type');
+        if (!typeSelect) return;
+        const wantedType = selectEl.value === 'TARGET' ? 'TARGET' : 'DEDUCTION';
+        if (typeSelect.value !== wantedType) {
+            typeSelect.value = wantedType;
+            handleEvalTypeChange(typeSelect);
+        }
     }
 
     // Target direction for the Builder. Stored direction wins; otherwise
@@ -1077,6 +1099,30 @@ const API_BASE = "/api/v1/kpi";
             ? catData.direction
             : '';
         const directionVal = inferTargetDirection(catData);
+        // Kind tag (upload simplification): fixed template columns map
+        // by kind, not name. kind TARGET must match evaluation_type
+        // TARGET (backend validates), so the two selects stay in sync.
+        // Timeliness is system-locked. Stored kind wins; legacy
+        // categories without one infer TARGET from the type, else CUSTOM.
+        const CATEGORY_KINDS = ['ATTENDANCE', 'DISCIPLINE', 'TARGET', 'CUSTOM'];
+        const kindVal = isTimeliness
+            ? 'TIMELINESS'
+            : (catData && CATEGORY_KINDS.includes(catData.kind)
+                ? catData.kind
+                : (typeVal === 'TARGET' ? 'TARGET' : 'CUSTOM'));
+        const kindOptionsHtml = isTimeliness
+            ? `<option value="TIMELINESS" selected>Timeliness (system)</option>`
+            : [['ATTENDANCE', 'Attendance'], ['DISCIPLINE', 'Discipline'], ['TARGET', 'Target'], ['CUSTOM', 'Custom']]
+                .map(([value, label]) => `<option value="${value}" ${kindVal === value ? 'selected' : ''}>${label}</option>`)
+                .join('');
+        const kindFieldHtml = `
+            <div class="kg-kind-field mb-5 sm:mb-7">
+                <label for="cat_kind_${cId}" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Category Kind</label>
+                <select id="cat_kind_${cId}" class="cat-kind w-full md:w-1/2 bg-slate-50 border border-slate-200 p-3 sm:p-4 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none transition-all shadow-inner ${isTimeliness ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'} appearance-none kg-control" ${isTimeliness ? 'disabled' : ''}>
+                    ${kindOptionsHtml}
+                </select>
+                <p class="kg-category-hint">Excel template column ကို ဒီ kind နဲ့ ချိတ်တယ် (Attendance / Discipline / Target Actual)</p>
+            </div>`;
         const directionFieldHtml = `
             <div class="kg-direction-field mb-5 sm:mb-7 ${typeVal === 'TARGET' ? '' : 'hidden'}">
                 <label for="cat_direction_${cId}" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Target direction</label>
@@ -1113,6 +1159,8 @@ const API_BASE = "/api/v1/kpi";
                     ${removeButtonHtml}
                 </div>
 
+                ${kindFieldHtml}
+
                 ${directionFieldHtml}
 
                 <div class="metrics-section bg-slate-50/50 rounded-2xl p-4 sm:p-6 border border-slate-100 ${typeVal === 'TARGET' ? 'hidden' : ''} kg-metrics">
@@ -1136,6 +1184,7 @@ const API_BASE = "/api/v1/kpi";
             updateTotalWeightIndicator();
         });
         categoryBlock.querySelector(".cat-eval-type").addEventListener("change", event => handleEvalTypeChange(event.currentTarget));
+        categoryBlock.querySelector(".cat-kind")?.addEventListener("change", event => handleKindChange(event.currentTarget));
         categoryBlock.querySelector(".cat-weight").addEventListener("input", updateTotalWeightIndicator);
         categoryBlock.querySelector("[data-add-deduction]").addEventListener("click", () => addDeduction(cId));
 
@@ -1342,11 +1391,16 @@ const API_BASE = "/api/v1/kpi";
                 if(rules.length > 0) { deductions.push({ name: dName, measure_type: dType, rules: rules }); }
             });
 
+            const kindSelect = cat.querySelector(".cat-kind");
+            const cKind = isSystemTimelinessCategoryName(cName)
+                ? 'TIMELINESS'
+                : (kindSelect ? kindSelect.value : (cEvalType === 'TARGET' ? 'TARGET' : 'CUSTOM'));
             const categoryPayload = {
                 name: cName,
                 weight: cWeight,
                 max_score: 5.0,
                 evaluation_type: cEvalType,
+                kind: cKind,
                 deductions: deductions
             };
             if (cEvalType === 'TARGET') {

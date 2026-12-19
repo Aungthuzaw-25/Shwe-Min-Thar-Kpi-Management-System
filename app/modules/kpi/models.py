@@ -7,6 +7,7 @@ import enum
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
@@ -428,14 +429,33 @@ class KpiRule(BaseModel):
 
 
 class KpiCategory(BaseModel):
-    """Simple lookup table for KPI categories referenced by tasks."""
+    """Lookup table for KPI categories referenced by tasks.
+
+    ``kind`` (upload simplification, Zenn 2026-12-17) tags what a
+    category IS so the upload template can use fixed columns
+    (Attendance / Discipline / Target Actual) mapped by kind, never
+    by name: ATTENDANCE | DISCIPLINE | TARGET | CUSTOM | TIMELINESS.
+    The authoritative copy lives in each formula's ``categories``
+    JSON (``KPICategoryConfig.kind``); this column is the registry
+    mirror the builder picker reads/writes. Backfilled by name
+    heuristic in migration 20261217_category_kind; SA reviews in
+    the builder.
+    """
 
     __tablename__ = "kpi_categories"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=func.gen_random_uuid())
     name = Column(String(100), nullable=False, unique=True, index=True)
+    kind = Column(String(20), nullable=False, default="CUSTOM", server_default="CUSTOM")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('ATTENDANCE', 'DISCIPLINE', 'TARGET', 'CUSTOM', 'TIMELINESS')",
+            name="ck_kpi_categories_kind",
+        ),
+    )
 
 
 class KpiUploadJobStatus(str, enum.Enum):
