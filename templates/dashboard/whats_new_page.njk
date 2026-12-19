@@ -31,8 +31,20 @@
                 <textarea class="wn-field__input" name="how_to" rows="2"></textarea>
             </label>
             <label class="wn-field">
-                <span class="wn-field__label">Link (optional, internal path only, e.g. /tasks)</span>
-                <input class="wn-field__input" type="text" name="link_path" maxlength="255" placeholder="/tasks">
+                <span class="wn-field__label">သွားမယ့် စာမျက်နှာ (မထည့်လည်းရတယ်)</span>
+                <select class="wn-field__input" name="link_path">
+                    <option value="">Link မထည့်ဘူး</option>
+                    <option value="/tasks">တာဝန်များ (Tasks)</option>
+                    <option value="/superadmin/kpi">KPI</option>
+                    <option value="/superadmin/users">အသုံးပြုသူများ (Users)</option>
+                    <option value="/superadmin/departments">ဌာနများ (Departments)</option>
+                    <option value="/superadmin/positions">ရာထူးများ (Positions)</option>
+                    <option value="/superadmin/reports">အစီရင်ခံစာ (Reports)</option>
+                    <option value="/system-settings">ဆက်တင် (Settings)</option>
+                    <option value="/notifications">အသိပေးချက် (Notifications)</option>
+                    <option value="/whats-new">What's New</option>
+                </select>
+                <span class="wn-field__label">စာရင်းထဲက ရွေးရုံပဲ — link ရိုက်ထည့်စရာ မလိုဘူး၊ မှားစရာလည်း မရှိဘူး။</span>
             </label>
             <label class="wn-field">
                 <span class="wn-field__label">Link label (optional)</span>

@@ -597,19 +597,7 @@ async def create_new_task(payload: TaskCreate, db: AsyncSession = Depends(get_db
                 grace_period_days=payload.grace_period_days or 0,
                 formula_id=payload.formula_id,
             )
-        # Speed: eligible formulas load once (4 queries) and serve
-        # both the category check and the tag resolution — the old
-        # path loaded them twice per create.
-        from app.modules.kpi.category_service import (
-            get_eligible_kpi_formulas_for_user,
-        )
-
-        eligible_formulas = await get_eligible_kpi_formulas_for_user(
-            db, target_user_id
-        )
-        valid_categories = await get_eligible_kpi_categories_for_user(
-            db, target_user_id, formulas=eligible_formulas
-        )
+        valid_categories = await get_eligible_kpi_categories_for_user(db, target_user_id)
         valid_categories = {
             category for category in valid_categories
             if not any(keyword in category.lower() for keyword in ADMIN_ONLY_KEYWORDS)
@@ -628,8 +616,7 @@ async def create_new_task(payload: TaskCreate, db: AsyncSession = Depends(get_db
         from app.modules.tasks.category_tag import resolve_task_tag
 
         task_data['category_id'], task_data['formula_id'] = await resolve_task_tag(
-            db, target_user_id, task_data.get('category'), payload.formula_id,
-            formulas=eligible_formulas,
+            db, target_user_id, task_data.get('category'), payload.formula_id
         )
         if str(target_user_id) == str(current_user.id):
             # Own daily task: no due date, no late penalty (design —

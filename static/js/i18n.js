@@ -1181,11 +1181,20 @@
   try { mode = localStorage.getItem(MODE_KEY) === "dark" ? "dark" : "light"; } catch (e) { /* ignore */ }
   function paintMode(btn) {
     document.documentElement.dataset.mode = mode;
-    if (btn) {
-      btn.textContent = mode === "dark" ? "☀" : "☾";
-      btn.setAttribute("aria-label", mode === "dark" ? "Switch to light mode" : "Switch to dark mode");
-      btn.setAttribute("aria-pressed", mode === "dark" ? "true" : "false");
-    }
+    if (!btn) return;
+    var dark = mode === "dark";
+    btn.setAttribute("aria-checked", dark ? "true" : "false");
+    btn.setAttribute("aria-label", dark ? "Mode: Dark. Switch to light" : "Mode: Light. Switch to dark");
+    var knob = btn.querySelector(".lang-toggle-knob");
+    var lightLabel = btn.querySelector(".mode-toggle-light");
+    var darkLabel = btn.querySelector(".mode-toggle-dark");
+    if (!knob) return;
+    knob.style.transform = dark ? "translateX(100%)" : "translateX(0)";
+    knob.style.background = "#ffffff";
+    lightLabel.style.color = dark ? "rgba(255,255,255,.85)" : "#17222e";
+    lightLabel.style.fontWeight = dark ? "600" : "800";
+    darkLabel.style.color = dark ? "#17222e" : "rgba(255,255,255,.85)";
+    darkLabel.style.fontWeight = dark ? "800" : "600";
   }
   function injectModeToggle() {
     if (document.querySelector("[data-mode-toggle]")) return;
@@ -1193,7 +1202,12 @@
     var btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.modeToggle = "1";
-    btn.className = "mode-toggle-btn";
+    btn.className = "lang-toggle-btn mode-toggle-btn";
+    btn.setAttribute("role", "switch");
+    btn.innerHTML =
+      '<span class="lang-toggle-knob"></span>' +
+      '<span class="mode-toggle-light">☀ Light</span>' +
+      '<span class="mode-toggle-dark">☾ Dark</span>';
     btn.addEventListener("click", function () {
       mode = mode === "dark" ? "light" : "dark";
       try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* ignore */ }

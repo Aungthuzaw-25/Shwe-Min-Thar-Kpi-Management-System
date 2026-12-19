@@ -47,4 +47,3 @@ class WhatsNewEntryResponse(BaseModel):
     created_by_id: UUID | None
     created_at: datetime | None
     updated_at: datetime | None
-    is_seen: bool = False
