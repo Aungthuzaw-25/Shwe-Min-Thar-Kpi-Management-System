@@ -674,3 +674,21 @@
         initYearBoard();
     });
 })();
+
+// Shared departed restore/delete (works on every page loading this file).
+window.restoreUser = window.restoreUser || async function (id) {
+    if (!(await window.appConfirm("Are you sure you want to restore and activate this deleted account?", { title: "Restore user?" }))) return;
+    try {
+        const res = await fetch(`/api/v1/users/${id}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+        if (res.ok) { showToast("User restored and activated successfully.", "success"); location.reload(); }
+        else { showToast(await window.readServerError(res), "error"); }
+    } catch (err) { showToast("Network error while restoring user.", "error"); }
+};
+window.permanentDeleteUser = window.permanentDeleteUser || async function (id) {
+    if (!(await window.appConfirm("This will permanently delete the user and cannot be undone.", { title: "Delete user?", confirmText: "Delete", destructive: true }))) return;
+    try {
+        const res = await fetch(`/api/v1/users/${id}/permanent`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } });
+        if (res.ok) { showToast("User permanently deleted from database.", "success"); location.reload(); }
+        else { showToast(await window.readServerError(res), "error"); }
+    } catch (err) { showToast("Network error while permanently deleting user.", "error"); }
+};

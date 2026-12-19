@@ -58,6 +58,10 @@
             const parsed = parseQuotedArgument(value);
             return parsed === null ? undefined : parsed;
         }
+        if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
+        if (value === "true") return true;
+        if (value === "false") return false;
+        if (value === "null") return null;
         if (!isIdentifier(value)) return undefined;
         if (value === "event") return event;
         if (value === "this") return element;

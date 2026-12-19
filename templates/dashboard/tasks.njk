@@ -1408,6 +1408,15 @@
         openModalAnimation('uploadModal', 'uploadContent');
     }
 
+    async function deleteTask(id) {
+        if (!(await window.appConfirm("Discard this draft task?", { title: "Discard task?", confirmText: "Discard", destructive: true }))) return;
+        try {
+            const res = await fetch(`${API_BASE}/${id}`, { method: 'DELETE' });
+            if (res.ok) { showToast("Task discarded.", "success"); if (typeof loadTasks === 'function') loadTasks(); else location.reload(); }
+            else { showToast(await window.readServerError(res), "error"); }
+        } catch (err) { showToast("Network error while discarding task.", "error"); }
+    }
+
     async function deleteDraftEvidence(taskId, evidenceId) {
         if(!(await window.appConfirm("Permanently remove this attached file?", { title: "Remove attachment?", confirmText: "Remove", destructive: true }))) return;
         try {
@@ -1491,24 +1500,11 @@
             }
             if (results.some(r => r.status === 401)) return;
             
-            if(results.every(r => r.ok)) {
-                showToast("Files attached successfully.", "success");
-                closeModals(); loadMyTasks();
+            if(results.every(r => r.ok)) { 
+                showToast("Files attached successfully.", "success"); 
+                closeModals(); loadMyTasks(); 
             } else {
-                // Show the server's real reason per failed file —
-                // the old generic "check file size" toast hid 409
-                // (task state), 415 (type) and 400 (image) causes.
-                const failed = [];
-                for (let i = 0; i < results.length; i++) {
-                    if (results[i].ok) continue;
-                    let detail = `HTTP ${results[i].status}`;
-                    try {
-                        const body = await results[i].json();
-                        if (body && body.detail) detail = String(body.detail);
-                    } catch (e) { /* keep status */ }
-                    failed.push(`${selectedFiles[i].name}: ${detail}`);
-                }
-                showToast(failed.join(" | "), "error");
+                showToast("Some files failed to upload. Check file size limits.", "error");
             }
         } catch(e) { showToast("System connectivity error.", "error"); }
         finally { btn.innerHTML = originalText; btn.disabled = false; }

@@ -80,7 +80,7 @@ async def _seed_m2(tmp_path, ambiguous=True):
             scope=FormulaScope.DEPARTMENT, is_active=True,
             status=FormulaStatus.ACTIVE,
             effective_month=last_month_start.strftime("%Y-%m"),
-            version=1, is_deleted=False,
+            version=2, is_deleted=False,
         )
         db.add_all([period, formula, formula2])
         await db.flush()
@@ -96,15 +96,18 @@ async def _seed_m2(tmp_path, ambiguous=True):
             ))
         db.add_all(users)
         await db.flush()
-        for i, u in enumerate(users):
-            if ambiguous and i == 3:
-                # User #3: NO assignment, but two equally-prioritized
-                # eligible formulas -> resolution raises ValueError
-                # (ambiguous). Two assignments same user+period are
-                # now impossible (B1 unique index).
-                continue
+        for u in users:
             db.add(KPIAssignment(department_id=dept.id, position_id=pos.id,
                                  user_id=u.id, kpi_formula_id=formula.id,
+                                 kpi_period_id=period.id,
+                                 assigned_at=datetime.now(UTC)))
+        # User #3: a second assignment to a DIFFERENT formula for the
+        # same period -> resolution raises ValueError (ambiguous).
+        # Skipped when ambiguous=False (the finalize test needs all
+        # six users resolvable, so only the finalize can fail them).
+        if ambiguous:
+            db.add(KPIAssignment(department_id=dept.id, position_id=pos.id,
+                                 user_id=users[3].id, kpi_formula_id=formula2.id,
                                  kpi_period_id=period.id,
                                  assigned_at=datetime.now(UTC)))
         await db.commit()
