@@ -26,6 +26,28 @@ def _normalized_name(value) -> str:
 # in the L2 task category picker.
 TASK_PICKER_EXCLUDED_KINDS = {"ATTENDANCE", "DISCIPLINE", "TARGET", "TIMELINESS"}
 
+# Legacy formulas saved before kind existed carry no kind — the
+# name is the only signal. Excel/auto categories must never appear
+# in the personal-task picker even then (Zenn screenshot bug:
+# အချိန်မီတင်ပြခြင်း showed in Log Personal Task).
+_PICKER_EXCLUDED_NAME_MARKERS = (
+    "အချိန်မှီ",
+    "အချိန်မီ",
+    "နောက်ကျ",
+    "timeliness",
+    "late submission",
+    "attendance",
+    "တက်ရောက်",
+    "discipline",
+    "compliance",
+    "စည်းကမ်း",
+)
+
+
+def _picker_excluded_by_name(name: str) -> bool:
+    normalized = _normalized_name(name)
+    return any(marker in normalized for marker in _PICKER_EXCLUDED_NAME_MARKERS)
+
 
 def _formula_categories(formula: KPIFormula) -> set[str]:
     raw_categories = formula.categories
@@ -48,6 +70,8 @@ def _formula_categories(formula: KPIFormula) -> set[str]:
             continue
         name = category.get("name") if isinstance(category, dict) else getattr(category, "name", None)
         if isinstance(name, str) and name.strip():
+            if not kind and _picker_excluded_by_name(name):
+                continue
             names.add(name.strip())
     return names
 
@@ -110,10 +134,14 @@ async def get_eligible_kpi_formulas_for_user(
 
 
 async def get_eligible_kpi_categories_for_user(
-    db: AsyncSession, user_id: UUID
+    db: AsyncSession, user_id: UUID, formulas=None
 ) -> set[str]:
     """Return canonical KPI categories configured for a user's current context."""
-    selected_formulas = await get_eligible_kpi_formulas_for_user(db, user_id)
+    selected_formulas = (
+        formulas
+        if formulas is not None
+        else await get_eligible_kpi_formulas_for_user(db, user_id)
+    )
     formula_names = {
         name
         for formula in selected_formulas

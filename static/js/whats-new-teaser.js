@@ -53,7 +53,7 @@
           title.className = 'text-slate-800';
           title.textContent = entry.title;
           body.appendChild(title);
-          if (isNew(entry.published_at)) {
+          if (isNew(entry.published_at) && !entry.is_seen) {
             var pill = document.createElement('span');
             pill.className = 'wn-new';
             pill.textContent = 'NEW';
