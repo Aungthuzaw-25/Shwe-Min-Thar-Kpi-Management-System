@@ -32,12 +32,12 @@ name: Production Monitor
       probe_only:
         description: "Probe only — no issue, no email (use this first after setup)"
         required: false
-        default: "false"
+        default: false
         type: boolean
       send_test_email:
         description: "Send a test email to all SA recipients and exit (no issue change)"
         required: false
-        default: "false"
+        default: false
         type: boolean
 
 permissions:
