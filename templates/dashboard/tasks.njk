@@ -825,8 +825,8 @@
         (formula.categories || []).forEach(category => catSelect.innerHTML += `<option value="${escapeHTML(category)}">${escapeHTML(category)}</option>`);
     }
 
-    function openSelfTaskModal() { 
-        document.getElementById("taskForm").reset();
+    function openSelfTaskModal() {
+        // Keep half-filled values: draft restore handles them.
         loadInitialTaskData();
         
         if (window.currentUserContext) {
@@ -840,8 +840,8 @@
     
     function closeSelfTaskModal() { closeModals(); }
     
-    function openAssignTaskModal() { 
-        document.getElementById("assignTaskForm").reset();
+    function openAssignTaskModal() {
+        // Keep half-filled values: draft restore handles them.
         document.getElementById("assigneeUser").innerHTML = '<option value="">-- Select Subordinate --</option>';
         loadTaskAssignees();
         resetAssignFormulaAndCategory();
@@ -852,6 +852,8 @@
 
     async function submitSelfTask(e) {
         e.preventDefault();
+        const saveBtn = document.getElementById("saveTaskBtn");
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Saving..."; }
         const payload = {
             title: document.getElementById("selfTaskTitle").value.trim(),
             description: document.getElementById("selfTaskDesc").value.trim(),
@@ -866,8 +868,10 @@
             });
         } catch (networkError) {
             showToast("Connection failed — the task may not have been saved. Check the list, then retry (retrying is safe).", "error");
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "Save as Draft"; }
             return;
         }
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "Save as Draft"; }
         if (res.ok) {
             SubmitKey.clear('task-create-self');
             if (window.__taskDraft) window.__taskDraft.clear();
@@ -1998,6 +2002,19 @@
 </script>
 {% endif %}
 <script>
+    // Enter must never submit/close a half-filled task form (Zenn).
+    document.addEventListener('DOMContentLoaded', function () {
+        ['taskForm', 'assignTaskForm'].forEach(function (id) {
+            var form = document.getElementById(id);
+            if (!form) return;
+            form.addEventListener('submit', function (e) { e.preventDefault(); });
+            form.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
+                    e.preventDefault();
+                }
+            });
+        });
+    });
     // Draft safety: autosave the two task forms on this device.
     document.addEventListener('DOMContentLoaded', function () {
         if (!window.FormDraft) return;

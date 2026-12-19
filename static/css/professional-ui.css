@@ -1,0 +1,615 @@
+/* COLOR RULE (Zenn, 2026-12-19): premium layer changes layout,
+   spacing, typography, shadows and animation ONLY. Existing
+   role-family colors are never overridden here — no hex/rgba
+   color declarations outside box-shadow. */
+/*
+ * Professional UI layer (2026-12-19, Zenn: "အကုန်လုံး AI ကြီး ကျနေတာပဲ").
+ *
+ * Loaded LAST in both layouts. Calm enterprise system over the
+ * generic glass/gradient look: flat surfaces, hairline borders,
+ * restrained radius, real typographic hierarchy, dense tables.
+ * Role-family colors (role-themes.css) are kept — this layer only
+ * changes shape, spacing, type and neutral surfaces.
+ */
+
+:root {
+    --pro-radius: 10px;
+    --pro-radius-sm: 8px;
+    --pro-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+}
+
+/* ---------- Base / typography ---------- */
+body.app-shell {
+    background-image: none;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+body.app-shell main h1,
+body.app-shell main h2,
+body.app-shell main h3,
+body.app-shell main h4 {
+    font-weight: 650;
+    letter-spacing: -0.015em;
+}
+
+/* The 800/900 "black" weights everywhere are the loudest AI tell. */
+body.app-shell .font-black { font-weight: 700; }
+body.app-shell .font-extrabold { font-weight: 650; }
+
+body.app-shell table,
+body.app-shell .tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Page surface: kill the glass wash ---------- */
+body.app-shell main {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+body.app-shell .app-topbar {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: 1px solid currentColor;
+    box-shadow: none;
+    border-radius: 0;
+}
+
+/* ---------- Cards & panels ---------- */
+body.app-shell .rounded-3xl,
+body.app-shell .rounded-2xl {
+    border-radius: var(--pro-radius);
+}
+
+body.app-shell .shadow-sm,
+body.app-shell .shadow-md,
+body.app-shell .shadow-lg,
+body.app-shell .shadow-xl,
+body.app-shell .shadow-2xl,
+body.app-shell .shadow-inner {
+    box-shadow: var(--pro-shadow);
+}
+
+body.app-shell .border-slate-100,
+body.app-shell .border-slate-200 {
+}
+
+/* Hover-lift cards read as a template demo; keep them still. */
+body.app-shell .hover\:-translate-y-1:hover,
+body.app-shell .hover\:-translate-y-0\.5:hover {
+    transform: none;
+}
+
+/* ---------- Buttons ---------- */
+body.app-shell button,
+body.app-shell .kg-button,
+body.app-shell [class*="button"] {
+    letter-spacing: normal;
+}
+
+body.app-shell button.rounded-xl,
+body.app-shell button.rounded-2xl,
+body.app-shell a.rounded-xl {
+    border-radius: var(--pro-radius-sm);
+}
+
+body.app-shell button.uppercase,
+body.app-shell a.uppercase {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+body.app-shell button {
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+
+body.app-shell button:active {
+    transform: none;
+}
+
+/* ---------- Inputs ---------- */
+body.app-shell input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+body.app-shell select,
+body.app-shell textarea {
+    border-radius: var(--pro-radius-sm);
+    box-shadow: none;
+    font-weight: 500;
+}
+
+body.app-shell input:focus,
+body.app-shell select:focus,
+body.app-shell textarea:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(74, 127, 167, .18);
+}
+
+/* ---------- Tables ---------- */
+body.app-shell table {
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+body.app-shell thead th {
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    border-bottom: 1px solid currentColor;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+body.app-shell tbody td {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+body.app-shell tbody tr:hover {
+}
+
+/* ---------- Badges / chips ---------- */
+body.app-shell [class*="rounded-lg"][class*="ring-1"],
+body.app-shell span.rounded-full {
+    box-shadow: none;
+}
+
+/* ---------- Sidebar (role colors kept, shape calmed) ---------- */
+body.app-shell #mainSidebar {
+    box-shadow: none;
+    border-radius: 0;
+}
+
+body.app-shell #mainSidebar a,
+body.app-shell #mainSidebar button {
+    border-radius: var(--pro-radius-sm);
+    font-weight: 550;
+}
+
+/* ---------- Modals ---------- */
+body.app-shell .app-modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+body.app-shell [id$="Modal"] > div,
+body.app-shell [id$="modal"] > div {
+    border-radius: 14px;
+    border: 1px solid currentColor;
+    box-shadow: 0 16px 40px rgba(16, 24, 40, .18);
+}
+
+/* ---------- Tabs ---------- */
+body.app-shell .workspace-tabs {
+    box-shadow: none;
+    border: 1px solid currentColor;
+}
+
+body.app-shell .workspace-tabs button {
+    font-weight: 600;
+    letter-spacing: normal;
+}
+
+/* ---------- Micro labels ---------- */
+body.app-shell .tracking-widest {
+    letter-spacing: .06em;
+}
+
+@media (max-width: 767px) {
+    body.app-shell {
+        font-size: 13.5px;
+    }
+}
+
+/* ============================================================
+ * Premium refinement (2026-12-19, Zenn: "premium look").
+ * Same structure, finer finish: warm premium neutrals, layered
+ * soft shadows, elegant type scale, gold hairline accents,
+ * polished micro-details. Role-family colors still untouched.
+ * ============================================================ */
+
+:root {
+    --pro-radius: 14px;
+    --pro-radius-sm: 10px;
+    --pro-shadow:
+    --pro-shadow-lg:
+}
+
+/* Elegant type scale */
+body.app-shell {
+    letter-spacing: .002em;
+}
+
+body.app-shell main h1 {
+    font-size: clamp(26px, 2.6vw, 34px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+}
+
+body.app-shell main h2 {
+    font-size: 20px;
+    letter-spacing: -0.02em;
+}
+
+body.app-shell main h3 {
+    font-size: 16px;
+    letter-spacing: -0.012em;
+}
+
+body.app-shell main p {
+    line-height: 1.6;
+}
+
+/* Cards: warm white, gold-kissed hairline, layered shadow */
+body.app-shell main .bg-white {
+    box-shadow: var(--pro-shadow);
+}
+
+body.app-shell main .bg-white:hover {
+    box-shadow: var(--pro-shadow-lg);
+    transition: box-shadow .25s ease;
+}
+
+/* Refined spacing rhythm inside main */
+body.app-shell main {
+    padding-top: 4px;
+}
+
+body.app-shell main section,
+body.app-shell main .kg-panel {
+    margin-bottom: 8px;
+}
+
+/* Buttons: soft depth, gentle press */
+body.app-shell button.bg-blue-950,
+body.app-shell button.bg-blue-600,
+body.app-shell button.et-button--primary {
+    box-shadow:
+}
+
+body.app-shell button:hover {
+    filter: brightness(1.04);
+}
+
+body.app-shell button:active {
+    filter: brightness(.97);
+}
+
+/* Inputs: warmer, softer focus */
+body.app-shell input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+body.app-shell select,
+body.app-shell textarea {
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+body.app-shell input:focus,
+body.app-shell select:focus,
+body.app-shell textarea:focus {
+    box-shadow: 0 0 0 3px rgba(176, 141, 79, .16);
+}
+
+/* Tables: warm header, gold underline */
+body.app-shell thead th {
+    border-bottom: 1px solid currentColor;
+}
+
+body.app-shell tbody td {
+}
+
+body.app-shell tbody tr:hover {
+}
+
+/* Sidebar: finer nav, gold active edge */
+body.app-shell #mainSidebar a,
+body.app-shell #mainSidebar button {
+    letter-spacing: .01em;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+body.app-shell #mainSidebar .sidebar-link-active,
+body.app-shell #mainSidebar a[aria-current="page"] {
+    box-shadow: inset 3px 0 0 currentColor;
+}
+
+/* Topbar: warm hairline */
+body.app-shell .app-topbar {
+    border-bottom: 1px solid currentColor;
+}
+
+/* Micro-polish */
+
+
+body.app-shell ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+
+
+
+
+body.app-shell hr {
+}
+
+body.app-shell a {
+    text-underline-offset: 3px;
+}
+
+@media (max-width: 767px) {
+    body.app-shell main h1 {
+        font-size: 24px;
+    }
+}
+
+/* ============================================================
+ * UI/UX Pro Max system + web-animation skills (2026-12-19).
+ * Search: "KPI dashboard premium enterprise" -> Minimalism &
+ * Swiss Style, blue data + amber accent, density 7, motion 4.
+ * Applied: tokens, cursor-pointer, visible focus, 200ms hover,
+ * tabular data type. Animation: micro-interaction + 60fps +
+ * accessible tiers — transform/opacity only, 100-250ms,
+ * ease-out cubic-bezier(0.16,1,0.3,1), reduced-motion tiered.
+ * ============================================================ */
+
+:root {
+    --motion-fast: 150ms;
+    --motion-base: 220ms;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Data type: precise numerals (Fira pairing -> system mono stack,
+   Inter stays self-hosted; no external font fetch) */
+body.app-shell table td,
+body.app-shell .kg-stat-value,
+body.app-shell [data-readiness-bar] {
+    font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Checklist: cursor + visible keyboard focus */
+body.app-shell button,
+body.app-shell a,
+body.app-shell select,
+body.app-shell label[for],
+body.app-shell [role="button"] {
+    cursor: pointer;
+}
+
+body.app-shell :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+/* Micro-interactions (transform/opacity only = 60fps) */
+@media (prefers-reduced-motion: no-preference) {
+    body.app-shell button {
+        transition:
+            transform var(--motion-fast) var(--ease-out),
+            background-color var(--motion-base) var(--ease-standard),
+            border-color var(--motion-base) var(--ease-standard),
+            color var(--motion-base) var(--ease-standard),
+            filter var(--motion-fast) var(--ease-standard);
+    }
+
+    body.app-shell button:active {
+        transform: scale(0.97);
+    }
+
+    body.app-shell #mainSidebar a,
+    body.app-shell #mainSidebar button {
+        transition:
+            transform var(--motion-base) var(--ease-out),
+            background-color var(--motion-base) var(--ease-standard),
+            color var(--motion-base) var(--ease-standard);
+    }
+
+    body.app-shell #mainSidebar a:hover {
+        transform: translateX(2px);
+    }
+
+    /* Card entrance: gentle stagger, opacity+translate only */
+    @keyframes pro-card-in {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    body.app-shell main .kg-formula-grid > *,
+    body.app-shell main .grid > .bg-white {
+        animation: pro-card-in 380ms var(--ease-out) both;
+    }
+
+    body.app-shell main .kg-formula-grid > *:nth-child(2),
+    body.app-shell main .grid > .bg-white:nth-child(2) { animation-delay: 50ms; }
+    body.app-shell main .kg-formula-grid > *:nth-child(3),
+    body.app-shell main .grid > .bg-white:nth-child(3) { animation-delay: 100ms; }
+    body.app-shell main .kg-formula-grid > *:nth-child(4),
+    body.app-shell main .grid > .bg-white:nth-child(4) { animation-delay: 150ms; }
+
+    /* Modal + toast enter: arrive gracefully */
+    @keyframes pro-pop-in {
+        from { opacity: 0; transform: translateY(8px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    body.app-shell [id$="Modal"] > div,
+    body.app-shell [id$="modal"] > div {
+        animation: pro-pop-in var(--motion-base) var(--ease-out) both;
+    }
+
+    body.app-shell .toast,
+    body.app-shell [class*="toast"] {
+        animation: pro-pop-in var(--motion-base) var(--ease-out) both;
+    }
+
+    /* Table rows: hover feedback without repaint-heavy props */
+    body.app-shell tbody tr {
+        transition: background-color var(--motion-fast) var(--ease-standard);
+    }
+
+    /* Tabs: state change eases, no layout animation */
+    body.app-shell .workspace-tabs button {
+        transition:
+            background-color var(--motion-base) var(--ease-standard),
+            color var(--motion-base) var(--ease-standard),
+            transform var(--motion-fast) var(--ease-out);
+    }
+
+    body.app-shell .workspace-tabs button:active {
+        transform: scale(0.97);
+    }
+}
+
+/* Accessible tier: movement out, orientation cues stay */
+@media (prefers-reduced-motion: reduce) {
+    body.app-shell main .kg-formula-grid > *,
+    body.app-shell main .grid > .bg-white,
+    body.app-shell [id$="Modal"] > div,
+    body.app-shell [id$="modal"] > div,
+    body.app-shell .toast,
+    body.app-shell [class*="toast"] {
+        animation: none;
+    }
+
+    body.app-shell button:active,
+    body.app-shell .workspace-tabs button:active,
+    body.app-shell #mainSidebar a:hover {
+        transform: none;
+    }
+
+    body.app-shell button,
+    body.app-shell #mainSidebar a,
+    body.app-shell tbody tr,
+    body.app-shell .workspace-tabs button {
+        transition:
+            opacity var(--motion-fast) ease,
+            background-color var(--motion-fast) ease,
+            color var(--motion-fast) ease;
+    }
+}
+
+/* Topbar brand stays light on the dark role bar */
+body.app-shell .app-topbar,
+body.app-shell .app-topbar h1,
+body.app-shell .app-topbar h2,
+body.app-shell .app-topbar span {
+    color: inherit;
+}
+
+/* Page transition exit (pairs with .page-enter on the next page).
+   Transform/opacity only; JS adds .page-exit on internal nav
+   clicks without intercepting or delaying navigation. */
+@media (prefers-reduced-motion: no-preference) {
+    body.app-shell main {
+        transition:
+            opacity 180ms var(--ease-standard),
+            transform 180ms var(--ease-standard);
+    }
+
+    body.app-shell main.page-exit {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.app-shell main.page-exit {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+/* Language toggle (topbar) */
+/* ENG / MYANMAR toggle switch: sliding pill, active side filled. */
+.lang-toggle-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-left: 8px;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    flex: none;
+}
+.lang-toggle-btn .lang-toggle-knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: calc(50% - 3px);
+    height: calc(100% - 6px);
+    border-radius: 999px;
+    box-shadow: 0 1px 4px rgba(16, 24, 40, .25);
+    transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.lang-toggle-btn .lang-toggle-en,
+.lang-toggle-btn .lang-toggle-my {
+    position: relative;
+    z-index: 1;
+    width: 52px;
+    padding: 6px 0;
+    text-align: center;
+    transition: color 220ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    .lang-toggle-btn .lang-toggle-knob { transition: none; }
+}
+
+/* Typography (web-typography, Zenn 2026-12-19): Inter for English,
+   Noto Sans Myanmar for Myanmar, 16px+ body, line-height 1.5+,
+   strong weights so text reads clear — never dim. */
+body.app-shell {
+    font-family: Inter, "Noto Sans Myanmar", system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.55;
+    font-weight: 450;
+}
+html[lang="my"] body.app-shell {
+    font-family: "Noto Sans Myanmar", Inter, system-ui, sans-serif;
+    line-height: 1.75;
+    letter-spacing: 0;
+}
+html[lang="my"] body.app-shell h1,
+html[lang="my"] body.app-shell h2,
+html[lang="my"] body.app-shell h3 {
+    letter-spacing: 0;
+    line-height: 1.5;
+}
+body.app-shell h1, body.app-shell h2, body.app-shell h3 {
+    font-weight: 800;
+}
+body.app-shell .font-black { font-weight: 900; }
+body.app-shell .font-extrabold { font-weight: 800; }
+body.app-shell .font-bold { font-weight: 700; }
+body.app-shell .font-semibold { font-weight: 650; }
+body.app-shell .font-medium { font-weight: 550; }
+body.app-shell .text-xs { font-size: 13px; }
+body.app-shell .text-sm { font-size: 15px; }
+body.app-shell table { font-size: 15px; line-height: 1.55; }
+html[lang="my"] body.app-shell table { line-height: 1.75; }
+
+/* Role focus card: this role's job at a glance (colors inherit). */
+.role-focus-card {
+    margin: 4px 4px 14px;
+    padding: 14px;
+    border-radius: 14px;
+    border: 1px solid currentColor;
+    opacity: .98;
+}
+.role-focus-title { font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+.role-focus-text { font-size: 13px; line-height: 1.5; margin: 0 0 10px; opacity: .85; }
+.role-focus-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.role-focus-links a {
+    font-size: 12px; font-weight: 700; padding: 5px 10px;
+    border-radius: 999px; border: 1px solid currentColor; color: inherit;
+    text-decoration: none;
+}
