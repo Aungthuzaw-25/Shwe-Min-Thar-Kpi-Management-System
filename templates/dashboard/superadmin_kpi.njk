@@ -48,6 +48,17 @@
         
         <!-- VIEW 1: FORMULAS -->
         <div id="formulas-tab"  class="tab-content animate-fade-in-up kg-panel">
+            <div id="periodReadinessCard" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 mb-5 sm:mb-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <h4 class="text-sm sm:text-base font-extrabold text-blue-950">✅ Period အသင့်ဖြစ်မှု (Readiness)</h4>
+                    <select id="readinessPeriodSelect" class="bg-white border border-slate-300 p-2 sm:p-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer">
+                        <option value="">Period ရွေးပါ…</option>
+                    </select>
+                </div>
+                <div id="readinessBody">
+                    <p class="text-xs sm:text-sm text-slate-500 font-medium">Period ရွေးလိုက်ရင် formula ရပြီးသား / မရသေးတဲ့ ဝန်ထမ်း အရေအတွက် ပြပေးမယ်။</p>
+                </div>
+            </div>
             <p class="text-xs text-slate-500 font-medium mb-4">All formulas <span id="formulaCount">0</span></p>
             <div id="formulaCardsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 kg-formula-grid">
                 <div class="col-span-full py-16 text-center text-slate-500">
