@@ -1491,11 +1491,24 @@
             }
             if (results.some(r => r.status === 401)) return;
             
-            if(results.every(r => r.ok)) { 
-                showToast("Files attached successfully.", "success"); 
-                closeModals(); loadMyTasks(); 
+            if(results.every(r => r.ok)) {
+                showToast("Files attached successfully.", "success");
+                closeModals(); loadMyTasks();
             } else {
-                showToast("Some files failed to upload. Check file size limits.", "error");
+                // Show the server's real reason per failed file —
+                // the old generic "check file size" toast hid 409
+                // (task state), 415 (type) and 400 (image) causes.
+                const failed = [];
+                for (let i = 0; i < results.length; i++) {
+                    if (results[i].ok) continue;
+                    let detail = `HTTP ${results[i].status}`;
+                    try {
+                        const body = await results[i].json();
+                        if (body && body.detail) detail = String(body.detail);
+                    } catch (e) { /* keep status */ }
+                    failed.push(`${selectedFiles[i].name}: ${detail}`);
+                }
+                showToast(failed.join(" | "), "error");
             }
         } catch(e) { showToast("System connectivity error.", "error"); }
         finally { btn.innerHTML = originalText; btn.disabled = false; }

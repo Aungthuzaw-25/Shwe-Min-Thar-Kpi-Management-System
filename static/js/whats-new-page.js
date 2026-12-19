@@ -115,7 +115,7 @@
     var item = el('li', 'wn-entry');
     var head = el('div', 'wn-entry__head');
     head.appendChild(el('h2', 'wn-entry__title', entry.title));
-    if (isNew(entry.published_at)) head.appendChild(el('span', 'wn-new', 'NEW'));
+    if (isNew(entry.published_at) && !entry.is_seen) head.appendChild(el('span', 'wn-new', 'NEW'));
     item.appendChild(head);
 
     var date = formatDate(entry.published_at);
@@ -303,6 +303,14 @@
     lastEntries = await res.json();
     statusEl.hidden = true;
     renderList();
+    // Viewing the page marks entries seen — NEW badge clears.
+    lastEntries.forEach(function (entry) {
+      if (!entry.is_seen) {
+        fetch(API + '/' + entry.id + '/seen', {
+          method: 'POST', credentials: 'same-origin',
+        }).catch(function () { /* badge retries next visit */ });
+      }
+    });
   }
 
   function syncDraftState() {
