@@ -638,6 +638,64 @@ async def get_available_kpi_rules(
 # ==============================================================================
 # 4. KPI Admin Controls: Freeze, Override & Deduction
 # ==============================================================================
+@router.get("/records/{record_id}/explanation", responses={404: {"description": "Not Found"}})
+async def explain_kpi_record(
+    record_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Score explanation: why this record got this score.
+
+    Per category: score/max, weight, weighted points, points lost,
+    and a plain Burmese line. Own record always; others need
+    kpi.view within department scope.
+    """
+    from app.modules.kpi.models import KPIRecord
+
+    record = await db.get(KPIRecord, record_id)
+    if record is None or record.is_deleted:
+        raise HTTPException(status_code=404, detail="Record not found.")
+    if str(record.user_id) != str(current_user.id):
+        enforce_permission(current_user, PERM_KPI_VIEW)
+        department_ids = await get_authorized_department_ids(db, current_user)
+        if department_ids is not None and str(record.department_id) not in department_ids:
+            raise HTTPException(status_code=404, detail="Record not found.")
+
+    breakdown = record.category_scores or []
+    categories = []
+    for entry in breakdown:
+        score = float(entry.get("score", 0))
+        max_score = float(entry.get("max_score", 5))
+        weight = float(entry.get("weight", 0))
+        lost = round((max_score - score) * weight, 4)
+        name = entry.get("category", "")
+        if lost <= 0:
+            line = f"{name}: အမှတ်ပြည့် ရတယ် ({score:g}/{max_score:g})"
+        else:
+            line = (
+                f"{name}: {score:g}/{max_score:g} ရတယ် — "
+                f"အလေးချိန်အရ {lost:g} မှတ် လျော့တယ်"
+            )
+        categories.append({
+            "category": name,
+            "score": score,
+            "max_score": max_score,
+            "weight": weight,
+            "weighted": round(score * weight, 4),
+            "points_lost": lost,
+            "explanation": line,
+        })
+    return {
+        "record_id": str(record.id),
+        "employee_name": record.employee_name,
+        "total_score": record.weighted_score,
+        "percentage": record.percentage,
+        "categories": categories,
+        "exceeded_categories": record.exceeded_categories or [],
+        "has_breakdown": bool(breakdown),
+    }
+
+
 @router.put("/records/{record_id}/freeze", tags=["KPI Admin Controls"], responses={404: {"description": "Not Found"}, 409: {"description": "Conflict"}, 500: {"description": "Internal Server Error"}})
 async def freeze_kpi_record(
     record_id: UUID, 
