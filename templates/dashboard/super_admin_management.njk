@@ -204,10 +204,7 @@ async function submitCreate(event) {
         showToast('Passwords do not match.', 'error');
         return;
     }
-    if (payload.password.length < 12) {
-        showToast('Password must be at least 12 characters long.', 'error');
-        return;
-    }
+    // Server enforces the configured policy; no hardcoded length.
 
     submitButton.disabled = true;
     submitButton.classList.add('opacity-60', 'cursor-not-allowed');

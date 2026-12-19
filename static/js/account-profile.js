@@ -253,13 +253,24 @@
   const meter = root.querySelector("[data-password-meter]");
   const strengthLabel = root.querySelector("[data-password-strength]");
   const checklist = root.querySelector("[data-password-checklist]");
+  let policyMinLength = 8;
+  fetch("/api/v1/auth/password-policy", { credentials: "same-origin" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((policy) => {
+      if (policy && policy.minimum_length) {
+        policyMinLength = policy.minimum_length;
+        newPassword.minLength = policyMinLength;
+        updatePasswordRules();
+      }
+    })
+    .catch(() => { /* server still enforces */ });
   function updatePasswordRules() {
     const value = newPassword.value;
     const current = root.querySelector("#acct-current-password")?.value || "";
     const name = nameInput.value.toLocaleLowerCase();
     const email = root.querySelector("#acct-email").value.split("@")[0].toLocaleLowerCase();
     const checks = {
-      length: value.length >= 10 && value.length <= 128,
+      length: value.length >= policyMinLength && value.length <= 128,
       common: value.length > 0 && !new Set(["password", "password1", "password123", "1234567890", "qwerty123", "letmein", "welcome123", "admin123"]).has(value.toLocaleLowerCase()),
       different: value.length > 0 && value !== current,
       identity: value.length > 0 && ![name, email].filter(Boolean).some((part) => value.toLocaleLowerCase().includes(part)),
