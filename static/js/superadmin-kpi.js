@@ -53,6 +53,7 @@ const API_BASE = "/api/v1/kpi";
         initializeFormulaCardActions();
         fetchDepartments();
         loadDepartmentKPIs().then(() => openFormulaFromQuery());
+        initPeriodReadiness();
 
         // Subpage views, not tabs: one view per URL. Mirrors the Users
         // subpages pattern: ?view= is canonical, legacy ?tab= maps to
@@ -707,6 +708,56 @@ const API_BASE = "/api/v1/kpi";
                 });
             }
         } catch(e) { posSelect.innerHTML = '<option value="">-- Error loading --</option>'; }
+    }
+
+    // Period readiness card: with/without formula counts + the
+    // no-formula employee list (GET /periods/{id}/readiness).
+    async function initPeriodReadiness() {
+        const select = document.getElementById('readinessPeriodSelect');
+        const body = document.getElementById('readinessBody');
+        if (!select || !body) return;
+        try {
+            const res = await fetch(`${API_BASE}/periods?skip=0&limit=100`);
+            const periods = res.ok ? await res.json() : [];
+            (Array.isArray(periods) ? periods : []).forEach(p => {
+                const option = document.createElement('option');
+                option.value = p.id;
+                option.textContent = `${p.label || p.name || p.id} (${p.status || ''})`;
+                select.appendChild(option);
+            });
+        } catch (err) { /* card stays with the hint text */ }
+
+        select.addEventListener('change', async () => {
+            const periodId = select.value;
+            if (!periodId) return;
+            body.innerHTML = '<p class="text-xs font-bold text-slate-500">စစ်နေတယ်…</p>';
+            try {
+                const res = await fetch(`${API_BASE}/periods/${periodId}/readiness`);
+                if (!res.ok) throw new Error(await window.readServerError(res));
+                const data = await res.json();
+                const pct = Number(data.readiness_percent || 0);
+                const missing = Array.isArray(data.missing_employees) ? data.missing_employees : [];
+                const missingHtml = missing.length
+                    ? `<p class="text-xs sm:text-sm font-black text-red-700 mt-3 mb-1.5">⚠️ Formula မရသေးတဲ့ ဝန်ထမ်း ${missing.length} ယောက်</p>
+                       <ul class="text-xs sm:text-sm font-semibold text-slate-700 space-y-1">${missing.map(m => `<li>• ${escapeHTML(m.name || m.user_id)}</li>`).join('')}</ul>`
+                    : '<p class="text-xs sm:text-sm font-black text-emerald-700 mt-3">🎉 ဝန်ထမ်းအားလုံး formula ရပြီးသားပါ။</p>';
+                body.innerHTML = `
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs sm:text-sm font-bold">
+                        <span class="bg-blue-50 text-blue-800 border border-blue-100 rounded-lg px-2.5 py-1.5">စုစုပေါင်း ${data.total_employees} ယောက်</span>
+                        <span class="bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-lg px-2.5 py-1.5">✅ Formula ရပြီး ${data.with_formula}</span>
+                        <span class="bg-red-50 text-red-700 border border-red-100 rounded-lg px-2.5 py-1.5">⚠️ မရသေး ${data.without_formula}</span>
+                        <span class="text-base sm:text-lg font-black ${pct >= 100 ? 'text-emerald-700' : 'text-amber-700'}">${pct}% အသင့်ဖြစ်</span>
+                    </div>
+                    <div class="h-2.5 bg-slate-100 rounded-full mt-3 overflow-hidden">
+                        <div class="h-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-amber-500'} rounded-full" data-readiness-bar></div>
+                    </div>
+                    ${missingHtml}`;
+                const bar = body.querySelector('[data-readiness-bar]');
+                if (bar) bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+            } catch (err) {
+                body.innerHTML = `<p class="text-xs font-bold text-red-600">${escapeHTML(window.displayErrorText ? window.displayErrorText(err) : 'စစ်လို့ မရပါ။')}</p>`;
+            }
+        });
     }
 
     function openFormulasModal() {

@@ -207,3 +207,77 @@ async def delete_kpi_period(
     except Exception:
         await db.rollback()
         raise HTTPException(status_code=500, detail="Error occurred while deleting period.")
+
+@router.get("/{period_id}/readiness", responses={404: {"description": "Not Found"}})
+async def period_readiness(
+    period_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Period readiness: who has a formula assignment, who does not.
+
+    Suggestions SHOULD — before month-end upload, Admin/HR see the
+    no-formula employee list and a ready/not-ready summary.
+    Department-scoped like other KPI reads.
+    """
+    enforce_permission(current_user, "kpi.view")
+    period = await db.get(KPIPeriod, period_id)
+    if period is None or period.is_deleted:
+        raise HTTPException(status_code=404, detail="Period not found.")
+
+    from app.core.dependencies import get_authorized_department_ids
+    from app.modules.departments.models import UserDepartment
+    from app.modules.kpi.models import KPIAssignment
+
+    department_ids = await get_authorized_department_ids(db, current_user)
+
+    users_stmt = select(User).where(
+        User.is_deleted.is_(False), User.is_active.is_(True)
+    )
+    users = (await db.execute(users_stmt)).scalars().all()
+
+    memberships = (
+        await db.execute(
+            select(UserDepartment).where(
+                UserDepartment.is_deleted.is_(False)
+            )
+        )
+    ).scalars().all()
+    dept_by_user = {}
+    for membership in memberships:
+        dept_by_user.setdefault(membership.user_id, membership.department_id)
+
+    assignments = (
+        await db.execute(
+            select(KPIAssignment).where(
+                KPIAssignment.kpi_period_id == period_id,
+                KPIAssignment.is_deleted.is_(False),
+            )
+        )
+    ).scalars().all()
+    assigned_user_ids = {a.user_id for a in assignments if a.user_id}
+
+    ready, missing = [], []
+    for user in users:
+        dept_id = dept_by_user.get(user.id)
+        if department_ids is not None and (
+            dept_id is None or str(dept_id) not in department_ids
+        ):
+            continue
+        entry = {
+            "user_id": str(user.id),
+            "name": f"{user.first_name or ''} {user.last_name or ''}".strip(),
+            "department_id": str(dept_id) if dept_id else None,
+        }
+        (ready if user.id in assigned_user_ids else missing).append(entry)
+
+    total = len(ready) + len(missing)
+    return {
+        "period_id": str(period.id),
+        "period_label": period.label,
+        "total_employees": total,
+        "with_formula": len(ready),
+        "without_formula": len(missing),
+        "readiness_percent": round(len(ready) / total * 100, 1) if total else 100.0,
+        "missing_employees": missing,
+    }
