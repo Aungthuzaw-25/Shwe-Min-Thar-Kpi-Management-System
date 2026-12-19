@@ -211,6 +211,17 @@ def _require_super_admin_system_health(user: User) -> None:
         )
 
 
+@router.get("/localization")
+async def localization(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Configured timezone + date format (System Settings general)."""
+    from app.core.timezone import get_localization
+
+    return await get_localization(db)
+
+
 @router.get("/health", response_model=SystemHealthResponse)
 async def get_system_health(
     db: AsyncSession = Depends(get_db),

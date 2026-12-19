@@ -24,4 +24,30 @@
     container.appendChild(toast);
     setTimeout(() => toast.remove(), duration);
   };
+  // Localization (System Settings timezone + date_format): loaded
+  // once, formatDateLocalized honors the configured values.
+  window.__localization = { timezone: 'Asia/Yangon', date_format: 'DD-MM-YYYY' };
+  let localizationRequested = false;
+  function requestLocalization() {
+    if (localizationRequested || typeof fetch !== 'function') return;
+    localizationRequested = true;
+    fetch('/api/v1/system/localization', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((loc) => { if (loc) window.__localization = loc; })
+      .catch(() => { /* defaults stay */ });
+  }
+  window.formatDateLocalized = function formatDateLocalized(value) {
+    requestLocalization();
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: window.__localization.timezone,
+      day: '2-digit', month: '2-digit', year: 'numeric',
+    }).formatToParts(date);
+    const get = (type) => parts.find((part) => part.type === type).value;
+    const day = get('day'); const month = get('month'); const year = get('year');
+    if (window.__localization.date_format === 'MM-DD-YYYY') return month + '-' + day + '-' + year;
+    if (window.__localization.date_format === 'YYYY-MM-DD') return year + '-' + month + '-' + day;
+    return day + '-' + month + '-' + year;
+  };
 })();
