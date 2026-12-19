@@ -1,0 +1,101 @@
+/* Dark mode (Zenn, 2026-12-19): role-family colors stay; content
+   surfaces go dark with STRONG contrast text (never dim). */
+html[data-mode="dark"] body.app-shell {
+    background: #0b1220;
+    color: #f1f5f9;
+}
+html[data-mode="dark"] body.app-shell main,
+html[data-mode="dark"] body.app-shell .page-enter {
+    background: #0b1220;
+}
+html[data-mode="dark"] body.app-shell .bg-white,
+html[data-mode="dark"] body.app-shell [class*="bg-slate-50"],
+html[data-mode="dark"] body.app-shell [class*="bg-gray-50"],
+html[data-mode="dark"] body.app-shell [class*="bg-blue-50"] {
+    background-color: #16213a !important;
+    color: #f1f5f9;
+}
+html[data-mode="dark"] body.app-shell .text-gray-900,
+html[data-mode="dark"] body.app-shell .text-slate-900,
+html[data-mode="dark"] body.app-shell .text-gray-800,
+html[data-mode="dark"] body.app-shell .text-slate-800,
+html[data-mode="dark"] body.app-shell .text-gray-700,
+html[data-mode="dark"] body.app-shell .text-slate-700 {
+    color: #f8fafc !important;
+}
+html[data-mode="dark"] body.app-shell .text-gray-600,
+html[data-mode="dark"] body.app-shell .text-slate-600,
+html[data-mode="dark"] body.app-shell .text-gray-500,
+html[data-mode="dark"] body.app-shell .text-slate-500,
+html[data-mode="dark"] body.app-shell .text-gray-400,
+html[data-mode="dark"] body.app-shell .text-slate-400 {
+    color: #cbd5e1 !important;
+}
+html[data-mode="dark"] body.app-shell input,
+html[data-mode="dark"] body.app-shell select,
+html[data-mode="dark"] body.app-shell textarea {
+    background-color: #1e2a47 !important;
+    color: #f8fafc !important;
+    border-color: #334155 !important;
+}
+html[data-mode="dark"] body.app-shell table th,
+html[data-mode="dark"] body.app-shell table td {
+    color: #e2e8f0;
+    border-color: #26334f;
+}
+html[data-mode="dark"] body.app-shell .border-gray-200,
+html[data-mode="dark"] body.app-shell .border-slate-200,
+html[data-mode="dark"] body.app-shell .border-gray-100,
+html[data-mode="dark"] body.app-shell .border-slate-100 {
+    border-color: #26334f !important;
+}
+.mode-toggle-btn {
+    margin-left: 8px;
+    width: 38px;
+    height: 30px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    flex: none;
+}
+html[data-mode="dark"] body.app-shell main .bg-white,
+html[data-mode="dark"] body.app-shell main section,
+html[data-mode="dark"] body.app-shell main [class*="card"],
+html[data-mode="dark"] body.app-shell main [class*="panel"] {
+    background-color: #16213a !important;
+    background-image: none !important;
+    color: #f1f5f9;
+}
+html[data-mode="dark"] body.app-shell main h1,
+html[data-mode="dark"] body.app-shell main h2,
+html[data-mode="dark"] body.app-shell main h3,
+html[data-mode="dark"] body.app-shell main p,
+html[data-mode="dark"] body.app-shell main span,
+html[data-mode="dark"] body.app-shell main label {
+    color: #f1f5f9;
+}
+html[data-mode="dark"] body.app-shell main [class*="hero"],
+html[data-mode="dark"] body.app-shell main [class*="exec-"] {
+    background-color: #16213a !important;
+    background-image: none !important;
+}
+html[data-mode="dark"] body.app-shell main [class*="hero"] h1,
+html[data-mode="dark"] body.app-shell main [class*="hero"] h2,
+html[data-mode="dark"] body.app-shell main [class*="hero"] p,
+html[data-mode="dark"] body.app-shell main [class*="hero"] span {
+    color: #f8fafc !important;
+}
+html[data-mode="dark"] .role-focus-card,
+html[data-mode="dark"] .role-focus-card * {
+    color: #f8fafc !important;
+}
+.role-focus-card { padding: 10px 12px; margin-bottom: 10px; }
+.role-focus-title { margin-bottom: 8px; }
+html[data-mode="dark"] body.app-shell main a,
+html[data-mode="dark"] body.app-shell main button {
+    color: #f8fafc;
+}

@@ -23,6 +23,8 @@ const BASE_FLAG_OFF = [
   "/static/css/role-themes.css",
   "/static/css/sidebar-submenus.css",
   "/static/css/sidebar-collapse.css",
+  "/static/css/professional-ui.css",
+  "/static/css/dark-mode.css",
   "/static/css/fonts.css",
   "/static/css/inter-fonts.css",
 ];
@@ -36,6 +38,8 @@ const PORTAL_FLAG_OFF = [
   "/static/css/liquid-glass-theme.css?v=20261021-4",
   "/static/css/role-themes.css",
   "/static/css/sidebar-collapse.css",
+  "/static/css/professional-ui.css",
+  "/static/css/dark-mode.css",
   "/static/css/inter-fonts.css",
 ];
 
