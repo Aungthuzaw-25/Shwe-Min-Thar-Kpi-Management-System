@@ -220,6 +220,9 @@ const API_BASE = "/api/v1/kpi";
             } else if (button.matches("[data-view-formula]")) {
                 closeMenus();
                 openViewFormula(button.dataset.viewFormula);
+            } else if (button.matches("[data-score-preview]")) {
+                closeMenus();
+                openScorePreview(button.dataset.scorePreview);
             }
         });
 
@@ -532,6 +535,7 @@ const API_BASE = "/api/v1/kpi";
                     ? "Edit / Create Version"
                     : "Edit Settings";
                 menuItems += `<button type="button" data-formula-edit="${escapeHTML(encodedFormula)}" class="w-full text-left px-5 py-3 text-sm font-semibold text-slate-700 hover:text-blue-700 hover:bg-blue-50 border-b border-slate-100 transition-colors">${editActionLabel}</button>`;
+                menuItems += `<button type="button" data-score-preview="${escapeHTML(encodedFormula)}" class="w-full text-left px-5 py-3 text-sm font-semibold text-slate-700 hover:text-blue-700 hover:bg-blue-50 border-b border-slate-100 transition-colors">🧮 စမ်းတွက်ကြည့် (Score Preview)</button>`;
 
                 if(formula.status === 'DRAFT') {
                     statusBadge = `<span class="bg-slate-100 text-slate-600 ring-slate-200/60 px-3 py-1.5 rounded-lg text-[9px] sm:text-[10px] font-black uppercase tracking-wider ring-1 inset-ring shadow-sm">Draft V${formula.version}</span>`;
@@ -756,6 +760,91 @@ const API_BASE = "/api/v1/kpi";
                 if (bar) bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
             } catch (err) {
                 body.innerHTML = `<p class="text-xs font-bold text-red-600">${escapeHTML(window.displayErrorText ? window.displayErrorText(err) : 'စစ်လို့ မရပါ။')}</p>`;
+            }
+        });
+    }
+
+
+    // Score Preview / Simulator: sample inputs -> engine score,
+    // nothing saved (POST /formulas/{id}/score-preview).
+    function openScorePreview(encodedFormula) {
+        let formula;
+        try { formula = JSON.parse(decodeURIComponent(encodedFormula)); }
+        catch { return; }
+        document.getElementById('scorePreviewModal')?.remove();
+
+        const inputRows = (formula.categories || []).map(cat => {
+            const metrics = Array.isArray(cat.deductions) ? cat.deductions : [];
+            const fields = cat.evaluation_type === 'TARGET' || !metrics.length
+                ? [{ name: cat.name, label: cat.evaluation_type === 'TARGET' ? 'ရရှိတန်ဖိုး (Actual)' : 'တန်ဖိုး' }]
+                : metrics.map(m => ({ name: m.name, label: m.name }));
+            return `<div class="border border-slate-100 rounded-xl p-3 sm:p-4 bg-slate-50/60">
+                <p class="text-xs sm:text-sm font-black text-slate-800 mb-2">${escapeHTML(cat.name)} <span class="text-blue-700">(${(Number(cat.weight || 0) * 100).toFixed(0)}%)</span></p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    ${fields.map(f => `<label class="block">
+                        <span class="block text-[10px] sm:text-xs font-bold text-slate-600 mb-1">${escapeHTML(f.label)}</span>
+                        <input type="text" inputmode="decimal" autocomplete="off" data-preview-input="${escapeHTML(f.name)}" placeholder="0" class="w-full bg-white border border-slate-300 p-2 sm:p-2.5 rounded-lg text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                    </label>`).join('')}
+                </div>
+            </div>`;
+        }).join('');
+
+        const modal = document.createElement('div');
+        modal.id = 'scorePreviewModal';
+        modal.className = 'fixed inset-0 z-50 flex items-center justify-center app-modal-backdrop p-2 sm:p-4';
+        modal.innerHTML = `<div class="bg-white rounded-2xl w-full max-w-lg shadow-2xl p-4 sm:p-6 flex flex-col max-h-[95vh]">
+            <div class="flex justify-between items-center mb-1">
+                <h3 class="text-base sm:text-lg font-extrabold text-blue-950">🧮 စမ်းတွက်ကြည့် — ${escapeHTML(formula.name)}</h3>
+                <button type="button" data-preview-close class="text-slate-400 hover:text-red-500 bg-slate-50 p-1.5 rounded-full" aria-label="Close">✕</button>
+            </div>
+            <p class="text-[11px] sm:text-xs text-slate-500 font-semibold mb-3">နမူနာ တန်ဖိုးတွေ ထည့်ပြီး အမှတ် စမ်းတွက်တာ — ဘာမှ မသိမ်းပါဘူး။</p>
+            <div class="overflow-y-auto custom-scrollbar flex-1 space-y-2 sm:space-y-3 pr-1">${inputRows || '<p class="text-sm text-slate-500">Category မရှိသေးပါ။</p>'}</div>
+            <div id="scorePreviewResult" class="mt-3"></div>
+            <div class="flex justify-end gap-2 mt-4 shrink-0">
+                <button type="button" data-preview-close class="px-4 py-2 text-xs sm:text-sm font-bold text-slate-600 bg-white border border-slate-200 rounded-xl">ပိတ်မယ်</button>
+                <button type="button" id="scorePreviewRun" class="px-5 py-2 bg-blue-950 hover:bg-blue-900 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md">တွက်ကြည့်</button>
+            </div>
+        </div>`;
+        document.body.appendChild(modal);
+
+        modal.querySelectorAll('[data-preview-close]').forEach(btn =>
+            btn.addEventListener('click', () => modal.remove()));
+        modal.addEventListener('input', event => {
+            const input = event.target.closest?.('[data-preview-input]');
+            if (input) input.value = normalizeBuilderNumber(input.value);
+        });
+        modal.querySelector('#scorePreviewRun').addEventListener('click', async () => {
+            const inputs = {};
+            modal.querySelectorAll('[data-preview-input]').forEach(input => {
+                const value = Number.parseFloat(input.value);
+                if (Number.isFinite(value)) inputs[input.dataset.previewInput] = value;
+            });
+            const resultEl = modal.querySelector('#scorePreviewResult');
+            resultEl.innerHTML = '<p class="text-xs font-bold text-slate-500">တွက်နေတယ်…</p>';
+            try {
+                const res = await fetch(`${API_BASE}/formulas/${formula.id}/score-preview`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ inputs })
+                });
+                if (!res.ok) throw new Error(await window.readServerError(res));
+                const data = await res.json();
+                const rows = (data.categories || []).map(c => `<tr class="border-b border-slate-100">
+                    <td class="py-1.5 pr-2 font-bold text-slate-800">${escapeHTML(c.category)}</td>
+                    <td class="py-1.5 px-2 text-center">${c.score} / ${c.max_score}</td>
+                    <td class="py-1.5 px-2 text-center">${(Number(c.weight) * 100).toFixed(0)}%</td>
+                    <td class="py-1.5 pl-2 text-right font-bold">${c.weighted}</td>
+                </tr>`).join('');
+                resultEl.innerHTML = `<div class="border border-blue-100 bg-blue-50/60 rounded-xl p-3 sm:p-4">
+                    <table class="w-full text-[11px] sm:text-xs">
+                        <thead><tr class="text-slate-500 uppercase tracking-wide">
+                            <th class="text-left pb-1.5">Category</th><th class="pb-1.5">အမှတ်</th><th class="pb-1.5">Weight</th><th class="text-right pb-1.5">ရမှတ်</th>
+                        </tr></thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                    <p class="mt-2 text-sm sm:text-base font-black text-blue-950">စုစုပေါင်း ${data.total_score} / ${data.max_total} = ${data.percentage}%</p>
+                </div>`;
+            } catch (err) {
+                resultEl.innerHTML = `<p class="text-xs font-bold text-red-600">${escapeHTML(window.displayErrorText ? window.displayErrorText(err) : 'တွက်လို့ မရပါ။')}</p>`;
             }
         });
     }

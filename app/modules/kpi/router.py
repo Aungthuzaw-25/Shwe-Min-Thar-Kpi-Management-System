@@ -366,6 +366,77 @@ async def get_kpi_formulas(
     visible = formulas if department_ids is None else [formula for formula in formulas if str(formula.department_id) in department_ids]
     return [await _formula_response(db, formula) for formula in visible]
 
+@router.post('/formulas/{formula_id}/score-preview', responses={404: {"description": "Not Found"}})
+async def preview_formula_score(
+    formula_id: UUID,
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Score Preview/Simulator: sample inputs -> score, nothing saved.
+
+    payload: {"inputs": {"<rule or category name>": number, ...},
+              "target_month": "YYYY-MM" (optional, TARGET targets)}
+    Reuses the engine's detailed scorer so preview == real calc.
+    """
+    enforce_permission(current_user, PERM_KPI_VIEW)
+    formula = await _load_formula_in_scope(db, current_user, formula_id)
+    if not formula:
+        raise HTTPException(status_code=404, detail=ERR_FORMULA_NOT_FOUND)
+
+    from app.modules.kpi.engine_helpers import (
+        score_formula_categories_detailed,
+        standardize_key,
+    )
+
+    raw_inputs = payload.get("inputs") or {}
+    if not isinstance(raw_inputs, dict):
+        raise HTTPException(status_code=400, detail="inputs must be an object.")
+    merged = {}
+    for key, value in raw_inputs.items():
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise HTTPException(
+                status_code=400, detail=f"Input '{key}' must be a number."
+            )
+        import math
+
+        if not math.isfinite(number):
+            raise HTTPException(
+                status_code=400, detail=f"Input '{key}' must be a finite number."
+            )
+        merged[standardize_key(str(key))] = number
+    target_month = str(payload.get("target_month") or "")[:7]
+    if len(target_month) != 7:
+        from datetime import datetime
+
+        target_month = datetime.now().strftime("%Y-%m")
+
+    total, entries = await score_formula_categories_detailed(
+        db, formula, formula.department_id, target_month, merged
+    )
+    max_total = sum(e["max_score"] * e["weight"] for e in entries)
+    return {
+        "formula_id": str(formula.id),
+        "target_month": target_month,
+        "total_score": round(total, 4),
+        "max_total": round(max_total, 4),
+        "percentage": round(total / max_total * 100, 2) if max_total else 0.0,
+        "categories": [
+            {
+                "category": e["category"],
+                "score": round(e["score"], 4),
+                "max_score": e["max_score"],
+                "weight": e["weight"],
+                "weighted": round(e["score"] * e["weight"], 4),
+            }
+            for e in entries
+        ],
+        "saved": False,
+    }
+
+
 @router.put('/formulas/{formula_id}/toggle', response_model=KPIFormulaResponse, responses={404: {"description": "Not Found"}, 500: {"description": "Internal Server Error"}})
 async def toggle_kpi_formula(
     formula_id: UUID,
