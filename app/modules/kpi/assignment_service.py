@@ -124,12 +124,64 @@ async def assign_kpi_to_user(db: AsyncSession, data: dict, assigner_id: UUID):
     existing = await check_duplicate_assignment(
         db, data["user_id"], data["kpi_formula_id"], data["kpi_period_id"]
     )
+    # One active assignment per user+period (B1 constraint): a
+    # different-formula assignment gets a friendly 409 naming the
+    # existing one, or replace=True swaps it atomically.
+    other = (
+        await db.execute(
+            select(KPIAssignment).where(
+                KPIAssignment.user_id == data["user_id"],
+                KPIAssignment.kpi_period_id == data["kpi_period_id"],
+                KPIAssignment.is_deleted.is_(False),
+            )
+        )
+    ).scalars().first()
+    if (
+        other is not None
+        and not getattr(other, "is_deleted", False)
+        and str(getattr(other, "kpi_formula_id", ""))
+        != str(data["kpi_formula_id"])
+    ):
+        if not data.get("replace"):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": (
+                        "This employee already has a KPI assignment "
+                        "for this period. Send replace=true to swap "
+                        "it to the new formula."
+                    ),
+                    "existing_assignment_id": str(other.id),
+                    "existing_formula_id": str(other.kpi_formula_id),
+                },
+            )
+        other.is_deleted = True
+        await db.flush()
+    if existing and not existing.is_deleted:
+        # Same formula already active — duplicate (handled above by
+        # check_duplicate_assignment raising); restore path is for
+        # soft-deleted rows only.
+        pass
     if existing:
         assignment = _restore_assignment(existing, data, assigner_id)
     else:
         assignment = KPIAssignment(**_assignment_values(data, assigner_id))
         db.add(assignment)
-    await db.commit()
+    try:
+        await db.commit()
+    except Exception as exc:
+        # Race on the one-per-period unique index -> friendly 400,
+        # never a raw 500.
+        await db.rollback()
+        if "uq_kpi_assignment_one_per_user_period" in str(exc):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "This employee already has a KPI assignment for "
+                    "this period."
+                ),
+            )
+        raise
     await db.refresh(assignment)
     return assignment
 
