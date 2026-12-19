@@ -4,15 +4,7 @@ const API_BASE = "/api/v1/kpi";
     let deductionIndex = 0;
 
     // 🌟 SECURITY FIX: Global HTML Escape Function
-    function escapeHTML(str) {
-        if (!str) return "";
-        return str.toString()
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("'", "&#039;");
-    }
+    const escapeHTML = window.escapeHTML;
 
     // Dates shown to the user are always Asia/Yangon, never a slice of
     // the UTC date part (an instant at 18:00Z is already the next day
@@ -36,23 +28,7 @@ const API_BASE = "/api/v1/kpi";
         return formatYangonDate(new Date(date.getTime() - 1).toISOString());
     }
 
-    function showToast(message, type = 'success') {
-        let container = document.getElementById('toastContainer');
-        if(!container) {
-            container = document.createElement('div');
-            container.id = 'toastContainer';
-            container.className = 'fixed top-5 right-5 z-[9999] flex flex-col gap-2 max-w-[90%] sm:max-w-md w-full items-end';
-            document.body.appendChild(container);
-        }
-        const toast = document.createElement('div');
-        const config = type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-500' : type === 'warning' ? 'bg-amber-50 text-amber-800 border-amber-500' : 'bg-red-50 text-red-800 border-red-500';
-        const icon = type === 'success' ? '<svg class="w-5 h-5 text-emerald-500 mr-2 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>' : type === 'warning' ? '<svg class="w-5 h-5 text-amber-500 mr-2 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>' : '<svg class="w-5 h-5 text-red-500 mr-2 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>';
-
-        toast.className = `flex items-start px-4 py-3 sm:px-5 sm:py-4 rounded-xl shadow-lg border-l-4 ${config} text-xs sm:text-sm font-semibold animate-fade-in-up w-full bg-white`;
-        toast.innerHTML = icon + `<div>${escapeHTML(message)}</div>`;
-        container.appendChild(toast);
-        setTimeout(() => toast.remove(), 4500);
-    }
+    const showToast = window.showToast;
 
     const MYANMAR_DIGITS = "၀၁၂၃၄၅၆၇၈၉";
     function normalizeBuilderNumber(raw) {
@@ -1201,7 +1177,7 @@ const API_BASE = "/api/v1/kpi";
             <div id="${dId}" class="ded-block bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-sm relative animate-fade-in-up kg-metric-card">
                 <div class="kg-metric-controls">
                     <label class="kg-field kg-metric-name-field" for="input_name_${dId}">
-                        <span class="kg-metric-label" id="label_name_${dId}">Metric Name</span>
+                        <span class="kg-metric-label" id="label_name_${dId}">အမှတ်ဖြတ်စည်းမျဉ်း အမည် (Rule Name) <span class="normal-case font-semibold text-blue-500 ml-1">(Excel template column အဖြစ် အလိုအလျောက် ပေါ်မည်)</span></span>
                         <input type="text" id="input_name_${dId}" class="ded-name w-full bg-slate-50 border border-slate-200 p-2.5 sm:p-3 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none transition-colors kg-control" placeholder="${typeVal === 'percentage' ? 'e.g. Accuracy...' : 'e.g. Absences...'}" value="${nameVal}">
                         <p class="kg-category-hint">This name becomes the Excel template column</p>
                     </label>

@@ -260,11 +260,7 @@
         };
     }
 
-    function escapeHtml(value) {
-        const div = document.createElement("div");
-        div.textContent = String(value || "");
-        return div.innerHTML;
-    }
+    const escapeHtml = window.escapeHTML;
 
     async function viewNotificationDetail(notificationId) {
         const response = await fetch(`/api/v1/notifications/${encodeURIComponent(notificationId)}`);

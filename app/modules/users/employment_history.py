@@ -19,9 +19,7 @@ from app.modules.users.models import Position, User
 from app.utils.audit import log_audit_trail
 
 
-def normalize_level(value) -> str | None:
-    normalized = str(value or "").strip().upper().replace("LEVEL ", "L")
-    return normalized if normalized in {"L0", "L1", "L2"} else None
+from app.core.normalize import normalize_level  # noqa: F401  (single helper)
 
 
 async def department_name(db: AsyncSession, department_id) -> str | None:

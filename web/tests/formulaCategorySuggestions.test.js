@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
-const js = readFileSync(path.join(root, 'static/js/superadmin-kpi.js'), 'utf8');
+const js = readFileSync(path.join(root, 'static/js/shared-utils.js'), 'utf8') + readFileSync(path.join(root, 'static/js/superadmin-kpi.js'), 'utf8');
 const css = readFileSync(path.join(root, 'static/css/superadmin-kpi-glass.css'), 'utf8');
 
 describe('Formula Builder category suggestions', () => {

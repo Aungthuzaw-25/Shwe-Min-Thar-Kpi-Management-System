@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const root = path.resolve(import.meta.dirname, '..', '..');
 const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
-const themeSrc = read('static/js/chart-theme.js');
+const themeSrc = read('static/js/shared-utils.js') + read('static/js/chart-theme.js');
 
 class StubEl {
   constructor(tag = 'div') {

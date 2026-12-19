@@ -47,6 +47,7 @@
     {% endif %}
     <!-- csp-event-bridge.js deferred, same reason as layouts/base.njk
          (perf/lcp Phase 5c); api-fetch.js and csrf.js stay classic. -->
+    <script src="/static/js/shared-utils.js"></script>
     <script src="/static/js/csp-event-bridge.js" defer></script>
     <script src="/static/js/csrf.js"></script>
     <script src="/static/js/sidebar-collapse.js" defer></script>

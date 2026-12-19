@@ -39,11 +39,7 @@
   const isPersonal = !['SUPER ADMIN', 'SUPERADMIN', 'ADMIN', 'SYSTEM ADMIN', 'HR'].includes(normalizedRole) &&
     (level === 'L2' || !level);
 
-  function escapeHTML(value) {
-    return String(value ?? '').replace(/[&<>"']/g, char => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
-    }[char]));
-  }
+  const escapeHTML = window.escapeHTML;
 
   function trimTrailingPeriods(message) {
     let end = message.length;

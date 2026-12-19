@@ -25,13 +25,7 @@
    * (department, category) — escape before innerHTML so markup in a
    * name renders as text, never as HTML. Same helper shape as
    * department-kpi.js. */
-  function escapeHTML(value) {
-    return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
-      return {
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
-      }[char];
-    });
-  }
+  const escapeHTML = window.escapeHTML;
 
   function applyDefaults(color) {
     if (typeof window.Chart !== 'function') return;

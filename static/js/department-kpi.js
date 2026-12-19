@@ -25,11 +25,7 @@
   let offset = 0;
   let loading = false;
 
-  function escapeHTML(value) {
-    return String(value ?? '').replace(/[&<>\"']/g, (char) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
-    }[char]));
-  }
+  const escapeHTML = window.escapeHTML;
 
   function fetchWithTimeout(url) {
     const controller = new AbortController();

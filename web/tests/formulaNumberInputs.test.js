@@ -55,7 +55,7 @@ describe('Formula Builder number inputs', () => {
   it('metric name helper says the name becomes the template column', () => {
     // Template headers are generated FROM formula metric names; the
     // old "(Must match Excel)" wording had it backwards.
-    expect(js).toContain('>Metric Name</span>');
+    expect(js).toContain('အမှတ်ဖြတ်စည်းမျဉ်း အမည် (Rule Name)');
     expect(js).toContain('This name becomes the Excel template column');
     expect(js).not.toContain('(Must match Excel)');
   });
