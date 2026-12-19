@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import UUID
@@ -318,6 +319,19 @@ class KPIAssignment(BaseModel):
     __table_args__ = (
         # The unique constraint also includes soft-deleted rows, so assignments are restored on reuse.
         UniqueConstraint('user_id', 'kpi_formula_id', 'kpi_period_id', name='uq_kpi_user_formula_period'),
+        # ONE active assignment per user+period (consistency audit B1):
+        # the engine hard-raises on two different-formula assignments
+        # for one user+period, so the DB must reject the second write
+        # instead of poisoning every later resolution. Soft-deleted
+        # rows and departed (user_id NULL) rows stay exempt.
+        Index(
+            'uq_kpi_assignment_one_per_user_period',
+            'user_id',
+            'kpi_period_id',
+            unique=True,
+            postgresql_where=text("is_deleted = false AND user_id IS NOT NULL"),
+            sqlite_where=text("is_deleted = 0 AND user_id IS NOT NULL"),
+        ),
         Index('idx_kpi_assignment_lookup', 'user_id', 'kpi_period_id'),
         Index(
             'idx_kpi_assignments_user_deleted_created',
