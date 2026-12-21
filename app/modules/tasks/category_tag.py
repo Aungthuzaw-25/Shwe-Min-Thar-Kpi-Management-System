@@ -42,17 +42,13 @@ async def resolve_formula_id(
     owner_id,
     category_name: str | None,
     formula_id=None,
-    formulas=None,
 ):
     """The formula the category belongs to: the explicitly picked one,
     else the owner's single eligible formula containing the category.
     Ambiguous (0 or 2+ matches) stays None rather than guessing."""
     if not owner_id or not category_name:
         return None
-    if formulas is None:
-        formulas = await get_eligible_kpi_formulas_for_user(
-            db, UUID(str(owner_id))
-        )
+    formulas = await get_eligible_kpi_formulas_for_user(db, UUID(str(owner_id)))
     if formula_id:
         # Cyber follow-up: an explicit formula_id must exist and be in
         # the owner's eligible set — never tag a task to a formula
@@ -67,13 +63,11 @@ async def resolve_formula_id(
     return matches[0].id if len(matches) == 1 else None
 
 
-async def resolve_task_tag(
-    db: AsyncSession, owner_id, category_name, formula_id=None, formulas=None
-):
+async def resolve_task_tag(db: AsyncSession, owner_id, category_name, formula_id=None):
     """Return (category_id, formula_id) for a task being created."""
     category_id = await resolve_category_id(db, category_name)
     resolved_formula_id = await resolve_formula_id(
-        db, owner_id, category_name, formula_id, formulas=formulas
+        db, owner_id, category_name, formula_id
     )
     return category_id, resolved_formula_id
 

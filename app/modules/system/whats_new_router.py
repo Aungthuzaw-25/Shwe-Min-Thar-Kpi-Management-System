@@ -30,7 +30,7 @@ from sqlalchemy.future import select
 
 from app.core.dependencies import enforce_permission, get_current_user
 from app.database.connection import get_db
-from app.models.system import WhatsNewEntry, WhatsNewSeen, WhatsNewVisibility
+from app.models.system import WhatsNewEntry, WhatsNewVisibility
 from app.modules.system.router import SYSTEM_SETTINGS_EDIT_PERMISSION
 from app.modules.system.whats_new_schemas import (
     WhatsNewEntryCreate,
@@ -105,42 +105,7 @@ async def list_whats_new(
         WhatsNewEntry.id,
     ).limit(limit)
     rows = (await db.execute(stmt)).scalars().all()
-    seen_ids = set(
-        (
-            await db.execute(
-                select(WhatsNewSeen.entry_id).where(
-                    WhatsNewSeen.user_id == current_user.id
-                )
-            )
-        ).scalars().all()
-    )
-    for row in rows:
-        row.is_seen = row.id in seen_ids
     return rows
-
-
-@router.post("/{entry_id}/seen")
-async def mark_whats_new_seen(
-    entry_id: UUID,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Mark one entry seen for this user (NEW badge clears)."""
-    entry = await db.get(WhatsNewEntry, entry_id)
-    if entry is None or entry.is_deleted:
-        raise HTTPException(status_code=404, detail="Entry not found.")
-    existing = (
-        await db.execute(
-            select(WhatsNewSeen).where(
-                WhatsNewSeen.user_id == current_user.id,
-                WhatsNewSeen.entry_id == entry_id,
-            )
-        )
-    ).scalars().first()
-    if existing is None:
-        db.add(WhatsNewSeen(user_id=current_user.id, entry_id=entry_id))
-        await db.commit()
-    return {"entry_id": str(entry_id), "is_seen": True}
 
 
 @router.post("/", response_model=WhatsNewEntryResponse)

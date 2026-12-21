@@ -170,33 +170,11 @@
                 Account Profile
             </a>
 
-            <!-- Role focus: this level's job at a glance -->
-            <div class="role-focus-card">
-                {% if user_level == 'L0' %}
-                <p class="role-focus-title">Final Verification</p>
-                <div class="role-focus-links">
-                    <a href="/tasks">Final Authorizations</a>
-                    <a href="/notifications">Notifications</a>
-                </div>
-                {% elif user_level == 'L1' %}
-                <p class="role-focus-title">Team Review</p>
-                <div class="role-focus-links">
-                    <a href="/tasks">Review Submissions</a>
-                    <a href="/notifications">Notifications</a>
-                </div>
-                {% else %}
-                <p class="role-focus-title">My Work</p>
-                <div class="role-focus-links">
-                    <a href="/tasks">My Tasks</a>
-                    <a href="/notifications">Notifications</a>
-                </div>
-                {% endif %}
-            </div>
         </nav>
 
         <!-- FOOTER (User Context) -->
         <div class="p-5 border-t border-slate-800 bg-slate-900 shrink-0 space-y-4 relative">
-            <div class="flex items-center justify-between p-3 bg-slate-800/80 rounded-2xl border border-slate-700/50 shadow-inner">
+            <div class="flex items-center justify-between p-3 rounded-2xl">
                 <div class="flex items-center min-w-0 flex-1">
                     <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black text-sm shrink-0 shadow-sm" id="sidebarUserInitial">
                         U

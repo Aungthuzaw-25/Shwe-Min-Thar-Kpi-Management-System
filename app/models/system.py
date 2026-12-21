@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import UniqueConstraint, JSON, Column, DateTime, Enum, ForeignKey, String, Text
+from sqlalchemy import JSON, Column, DateTime, Enum, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.database.base import BaseModel
@@ -45,31 +45,6 @@ class WhatsNewEntry(BaseModel):
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
-    )
-
-
-class WhatsNewSeen(BaseModel):
-    """Per-user seen marker: NEW badge clears once viewed."""
-
-    __tablename__ = "whats_new_seen"
-
-    user_id = Column(
-        UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    entry_id = Column(
-        UUID(as_uuid=True),
-        ForeignKey("whats_new_entries.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-
-    __table_args__ = (
-        UniqueConstraint(
-            "user_id", "entry_id", name="uq_whats_new_seen_user_entry"
-        ),
     )
 
 

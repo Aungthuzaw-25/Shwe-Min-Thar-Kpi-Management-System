@@ -552,7 +552,9 @@ body.app-shell .app-topbar span {
     transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .lang-toggle-btn .lang-toggle-en,
-.lang-toggle-btn .lang-toggle-my {
+.lang-toggle-btn .lang-toggle-my,
+.lang-toggle-btn .mode-toggle-light,
+.lang-toggle-btn .mode-toggle-dark {
     position: relative;
     z-index: 1;
     width: 52px;
@@ -612,4 +614,85 @@ html[lang="my"] body.app-shell table { line-height: 1.75; }
     font-size: 12px; font-weight: 700; padding: 5px 10px;
     border-radius: 999px; border: 1px solid currentColor; color: inherit;
     text-decoration: none;
+}
+
+/* Active tab: color RUNNING around the border (traveling gradient) */
+@property --tab-angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+}
+@keyframes tab-border-run {
+    to { --tab-angle: 360deg; }
+}
+.tab-btn.active,
+.workspace-tabs button[aria-selected="true"],
+.workspace-tabs button.active,
+.et-page .et-tab.active,
+.kp-page .kp-tab--active,
+.app-shell .system-settings-page .active-tab {
+    position: relative;
+}
+.tab-btn.active::after,
+.workspace-tabs button[aria-selected="true"]::after,
+.workspace-tabs button.active::after,
+.et-page .et-tab.active::after,
+.kp-page .kp-tab--active::after,
+.app-shell .system-settings-page .active-tab::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    padding: 2px;
+    background: conic-gradient(from var(--tab-angle),
+        currentColor 0deg, currentColor 120deg, transparent 200deg,
+        currentColor 260deg, currentColor 340deg, transparent 360deg);
+    -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: tab-border-run 5s linear infinite;
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    .tab-btn.active::after,
+    .workspace-tabs button[aria-selected="true"]::after,
+    .workspace-tabs button.active::after,
+    .et-page .et-tab.active::after,
+    .kp-page .kp-tab--active::after,
+    .app-shell .system-settings-page .active-tab::after {
+        animation: none;
+        background: currentColor;
+    }
+}
+
+/* Watery liquid glass: soft translucent surfaces, fluid depth.
+   No new colors — blur, radius, highlight shadows only. */
+body.app-shell main section,
+body.app-shell main article,
+body.app-shell .role-focus-card {
+    backdrop-filter: blur(6px) saturate(1.15);
+    -webkit-backdrop-filter: blur(6px) saturate(1.15);
+    border-radius: 24px;
+    box-shadow: inset 0 1px 0 0 rgba(255,255,255,0.55), 0 18px 40px -18px rgba(15,23,42,0.28);
+}
+body.app-shell main button,
+body.app-shell main input,
+body.app-shell main select,
+body.app-shell main textarea {
+    backdrop-filter: blur(4px) saturate(1.1);
+    -webkit-backdrop-filter: blur(4px) saturate(1.1);
+    box-shadow: inset 0 1px 0 0 rgba(255,255,255,0.5), 0 8px 20px -12px rgba(15,23,42,0.35);
+}
+body.app-shell .app-topbar {
+    backdrop-filter: blur(8px) saturate(1.2);
+    -webkit-backdrop-filter: blur(8px) saturate(1.2);
+}
+
+/* Full-width workspace pages: no narrow table + empty right side */
+body.app-shell .workspace-page {
+    max-width: none;
+    width: 100%;
+}
+body.app-shell .workspace-table table {
+    width: 100%;
 }

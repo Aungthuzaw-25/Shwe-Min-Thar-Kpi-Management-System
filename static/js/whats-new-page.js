@@ -115,7 +115,7 @@
     var item = el('li', 'wn-entry');
     var head = el('div', 'wn-entry__head');
     head.appendChild(el('h2', 'wn-entry__title', entry.title));
-    if (isNew(entry.published_at) && !entry.is_seen) head.appendChild(el('span', 'wn-new', 'NEW'));
+    if (isNew(entry.published_at)) head.appendChild(el('span', 'wn-new', 'NEW'));
     item.appendChild(head);
 
     var date = formatDate(entry.published_at);
@@ -201,16 +201,27 @@
       ['title', 'Title *', 'input', entry.title || ''],
       ['body', 'What changed *', 'textarea', entry.body || ''],
       ['how_to', 'How to use it (optional)', 'textarea', entry.how_to || ''],
-      ['link_path', 'Link (optional, internal path only)', 'input', entry.link_path || ''],
+      ['link_path', 'သွားမယ့် စာမျက်နှာ (မထည့်လည်းရတယ်)', 'select', entry.link_path || ''],
       ['link_label', 'Link label (optional)', 'input', entry.link_label || ''],
     ];
     fields.forEach(function (f) {
       var label = el('label', 'wn-field');
       label.appendChild(el('span', 'wn-field__label', f[1]));
-      var input = document.createElement(f[2] === 'textarea' ? 'textarea' : 'input');
+      var input = document.createElement(f[2] === 'textarea' ? 'textarea' : (f[2] === 'select' ? 'select' : 'input'));
       input.className = 'wn-field__input';
       input.name = f[0];
-      if (f[2] !== 'textarea') input.type = 'text';
+      if (f[2] === 'select') {
+        [['', 'Link မထည့်ဘူး'], ['/tasks', 'တာဝန်များ (Tasks)'], ['/superadmin/kpi', 'KPI'],
+         ['/superadmin/users', 'အသုံးပြုသူများ (Users)'], ['/superadmin/departments', 'ဌာနများ (Departments)'],
+         ['/superadmin/positions', 'ရာထူးများ (Positions)'], ['/superadmin/reports', 'အစီရင်ခံစာ (Reports)'],
+         ['/system-settings', 'ဆက်တင် (Settings)'], ['/notifications', 'အသိပေးချက် (Notifications)'],
+         ['/whats-new', "What's New"]].forEach(function (opt) {
+          var o = document.createElement('option');
+          o.value = opt[0];
+          o.textContent = opt[1];
+          input.appendChild(o);
+        });
+      } else if (f[2] !== 'textarea') input.type = 'text';
       input.value = f[3];
       label.appendChild(input);
       editForm.appendChild(label);
@@ -303,14 +314,6 @@
     lastEntries = await res.json();
     statusEl.hidden = true;
     renderList();
-    // Viewing the page marks entries seen — NEW badge clears.
-    lastEntries.forEach(function (entry) {
-      if (!entry.is_seen) {
-        fetch(API + '/' + entry.id + '/seen', {
-          method: 'POST', credentials: 'same-origin',
-        }).catch(function () { /* badge retries next visit */ });
-      }
-    });
   }
 
   function syncDraftState() {

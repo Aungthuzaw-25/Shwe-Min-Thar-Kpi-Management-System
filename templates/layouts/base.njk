@@ -292,36 +292,11 @@
             {% endif %}
         </nav>
 
-<!-- Role focus: this role's job at a glance -->
-            <div class="role-focus-card">
-                {% if user_role == 'Super Admin' %}
-                <p class="role-focus-title">Company Control</p>
-                <div class="role-focus-links">
-                    <a href="/superadmin/kpi?view=formulas">Formula Workflow</a>
-                    <a href="/superadmin/health">System Health</a>
-                    <a href="/superadmin/audit-logs">Audit Logs</a>
-                </div>
-                {% elif user_role == 'HR' %}
-                <p class="role-focus-title">People and KPI Cycle</p>
-                <div class="role-focus-links">
-                    <a href="/superadmin/users">Users</a>
-                    <a href="/kpi-periods">KPI Periods</a>
-                    <a href="/superadmin/reports">Reports</a>
-                </div>
-                {% else %}
-                <p class="role-focus-title">Department Operations</p>
-                <div class="role-focus-links">
-                    <a href="/superadmin/users">Users</a>
-                    <a href="/superadmin/kpi-upload">KPI Import</a>
-                    <a href="/superadmin/reports">Reports</a>
-                </div>
-                {% endif %}
-            </div>
 
         <!-- User Profile Area & Logout Button -->
         <div class="p-4 border-t border-slate-800 shrink-0 space-y-3 relative">
             
-            <div class="flex items-center justify-between p-2 bg-slate-800/80 rounded-xl">
+            <div class="flex items-center justify-between p-2 rounded-xl">
                 <!-- User Info -->
                 <div class="flex items-center min-w-0 flex-1">
                     <div class="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-lg shrink-0">
