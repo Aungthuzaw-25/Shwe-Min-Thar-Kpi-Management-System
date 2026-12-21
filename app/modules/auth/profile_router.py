@@ -723,12 +723,21 @@ async def _verify_password_change_authorization(
         )
 
 
-def _validate_new_password(user: User, payload: AccountPasswordChange) -> None:
-    from app.core.password_policy import COMMON_WEAK_PASSWORDS
+async def _validate_new_password(
+    user: User, payload: AccountPasswordChange, db: AsyncSession
+) -> None:
+    # The configured security policy is the single source of truth
+    # (was hardcoded 10-128, ignoring the SA setting).
+    from app.core.password_policy import (
+        COMMON_WEAK_PASSWORDS,
+        get_password_policy,
+        validate_password_strength,
+    )
 
     new_password = payload.new_password
-    if not 10 <= len(new_password) <= 128:
-        raise HTTPException(status_code=400, detail="New password must be 10 to 128 characters long.")
+    validate_password_strength(new_password, **(await get_password_policy(db)))
+    if len(new_password) > 128:
+        raise HTTPException(status_code=400, detail="New password must be at most 128 characters long.")
     if new_password.casefold() in COMMON_WEAK_PASSWORDS:
         raise HTTPException(status_code=400, detail="Choose a password that is not commonly used.")
     display_name = f"{user.first_name} {user.last_name}".strip().casefold()
@@ -879,7 +888,7 @@ async def change_account_password(
         user_failures,
         ip_failures,
     )
-    _validate_new_password(user, payload)
+    await _validate_new_password(user, payload, db)
     if user.local_password_enabled:
         result = await _change_existing_password(request, payload, user, db)
     else:

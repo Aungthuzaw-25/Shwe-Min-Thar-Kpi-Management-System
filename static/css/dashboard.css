@@ -31,7 +31,7 @@ body {
   background-color: var(--kpi-bg);
   color: var(--kpi-text);
   overflow-x: hidden;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: Inter, 'Noto Sans Myanmar', Padauk, ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 /* ---- Scrollbar ---- */

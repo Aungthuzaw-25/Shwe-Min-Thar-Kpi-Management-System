@@ -1510,6 +1510,20 @@ async def google_unlink(request: Request, user: User = Depends(get_current_user)
 async def microsoft_unlink(request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _unlink_provider(request, user, "microsoft", db)
 
+@router.get('/password-policy')
+async def password_policy(
+    user: Annotated[User, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Configured password policy for frontend validation — the
+    security setting is the single source of truth."""
+    policy = await get_password_policy(db)
+    return {
+        "minimum_length": policy["minimum_length"],
+        "require_complexity": policy["require_complexity"],
+    }
+
+
 @router.post('/change-password', responses=PASSWORD_CHANGE_ERROR_RESPONSES)
 @limiter.limit("5/minute")
 async def self_change_password(
