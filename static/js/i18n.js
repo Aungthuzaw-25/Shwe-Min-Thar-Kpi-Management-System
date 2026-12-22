@@ -1142,7 +1142,7 @@
     if (!knob) return;
     knob.style.transform = my ? "translateX(100%)" : "translateX(0)";
     knob.style.background = "#ffffff";
-    var inactive = btn.dataset.onDark === "1" ? "rgba(255,255,255,.8)" : "rgba(23,34,46,.65)";
+    var inactive = btn.dataset.onDark === "1" ? "#ffffff" : "rgba(23,34,46,.65)";
     enLabel.style.color = my ? inactive : "#17222e";
     enLabel.style.fontWeight = my ? "600" : "800";
     myLabel.style.color = my ? "#17222e" : inactive;
@@ -1191,9 +1191,9 @@
     if (!knob) return;
     knob.style.transform = dark ? "translateX(100%)" : "translateX(0)";
     knob.style.background = "#ffffff";
-    lightLabel.style.color = dark ? "rgba(255,255,255,.85)" : "#17222e";
+    lightLabel.style.color = dark ? "#ffffff" : "#17222e";
     lightLabel.style.fontWeight = dark ? "600" : "800";
-    darkLabel.style.color = dark ? "#17222e" : "rgba(255,255,255,.85)";
+    darkLabel.style.color = dark ? "#17222e" : "#ffffff";
     darkLabel.style.fontWeight = dark ? "800" : "600";
   }
   function injectModeToggle() {
