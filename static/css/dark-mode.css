@@ -86,3 +86,76 @@ html[data-mode="dark"] body.app-shell main a,
 html[data-mode="dark"] body.app-shell main button {
     color: #f8fafc;
 }
+
+/* Full dim-text audit (Zenn, 2026-12-22): dark text strong everywhere */
+html[data-mode="dark"] body.app-shell main,
+html[data-mode="dark"] body.app-shell main p,
+html[data-mode="dark"] body.app-shell main span,
+html[data-mode="dark"] body.app-shell main label,
+html[data-mode="dark"] body.app-shell main li,
+html[data-mode="dark"] body.app-shell main td,
+html[data-mode="dark"] body.app-shell main th,
+html[data-mode="dark"] body.app-shell main a {
+    color: #f1f5f9;
+}
+html[data-mode="dark"] body.app-shell main .text-slate-400,
+html[data-mode="dark"] body.app-shell main .text-slate-500,
+html[data-mode="dark"] body.app-shell main .text-slate-600,
+html[data-mode="dark"] body.app-shell main .text-gray-400,
+html[data-mode="dark"] body.app-shell main .text-gray-500,
+html[data-mode="dark"] body.app-shell main .text-gray-600 {
+    color: #e2e8f0 !important;
+}
+html[data-mode="dark"] body.app-shell main [class*="border-dashed"] {
+    border-color: #64748b !important;
+    color: #f1f5f9 !important;
+}
+html[data-mode="dark"] body.app-shell main input::placeholder,
+html[data-mode="dark"] body.app-shell main textarea::placeholder {
+    color: #cbd5e1;
+    opacity: 1;
+}
+
+/* Placeholder strong both modes (Zenn, 2026-12-22) */
+body.app-shell main input::placeholder,
+body.app-shell main textarea::placeholder {
+    opacity: 1;
+    font-weight: 600;
+}
+html[data-mode="dark"] body.app-shell input::placeholder,
+html[data-mode="dark"] body.app-shell textarea::placeholder {
+    color: #e2e8f0 !important;
+    opacity: 1;
+}
+
+/* White/light cards in dark (Zenn, 2026-12-22): no white-on-white */
+html[data-mode="dark"] body.app-shell main [class*="bg-white"],
+html[data-mode="dark"] body.app-shell main .bg-slate-50,
+html[data-mode="dark"] body.app-shell main .bg-slate-100,
+html[data-mode="dark"] body.app-shell main .bg-gray-50,
+html[data-mode="dark"] body.app-shell main .bg-gray-100 {
+    background-color: #16213a !important;
+    background-image: none !important;
+    color: #f1f5f9 !important;
+}
+
+/* Full contrast audit (Zenn, 2026-12-22): buttons/inputs/selects dark */
+html[data-mode="dark"] body.app-shell main button,
+html[data-mode="dark"] body.app-shell main input,
+html[data-mode="dark"] body.app-shell main select,
+html[data-mode="dark"] body.app-shell main textarea {
+    color: #f8fafc;
+}
+html[data-mode="dark"] body.app-shell main input,
+html[data-mode="dark"] body.app-shell main select,
+html[data-mode="dark"] body.app-shell main textarea {
+    background-color: #1e293b !important;
+    border-color: #475569 !important;
+}
+html[data-mode="dark"] body.app-shell main .text-blue-950,
+html[data-mode="dark"] body.app-shell main .text-slate-900,
+html[data-mode="dark"] body.app-shell main .text-slate-800,
+html[data-mode="dark"] body.app-shell main .text-gray-900,
+html[data-mode="dark"] body.app-shell main .text-gray-800 {
+    color: #f8fafc !important;
+}

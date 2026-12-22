@@ -696,3 +696,30 @@ body.app-shell .workspace-page {
 body.app-shell .workspace-table table {
     width: 100%;
 }
+
+
+/* Toggle pills clearly visible in both modes (Zenn, 2026-12-21) */
+.lang-toggle-btn {
+    border: 2px solid currentColor;
+    font-size: 14px;
+}
+.lang-toggle-btn .lang-toggle-en,
+.lang-toggle-btn .lang-toggle-my,
+.lang-toggle-btn .mode-toggle-light,
+.lang-toggle-btn .mode-toggle-dark {
+    width: 68px;
+    padding: 7px 0;
+    white-space: nowrap;
+}
+
+/* Topbar text clear/strong, never dim (Zenn, 2026-12-22) */
+body.app-shell .app-topbar,
+body.app-shell .app-topbar * {
+    opacity: 1;
+}
+body.app-shell .app-topbar h1,
+body.app-shell .app-topbar h2,
+body.app-shell .app-topbar p,
+body.app-shell .app-topbar span {
+    font-weight: 700;
+}
