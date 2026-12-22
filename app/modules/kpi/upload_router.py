@@ -1042,13 +1042,18 @@ async def export_kpi_template(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": "validation_error", "errors": exc.errors},
         ) from exc
-    except Exception:
+    except HTTPException:
+        raise
+    except Exception as exc:
         logger.exception("Failed to generate KPI upload template.")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={
                 "code": "processing_error",
-                "message": "The server could not generate the template.",
+                "message": (
+                    "The server could not generate the template "
+                    f"({type(exc).__name__}). Check the server log."
+                ),
             },
         ) from None
 
