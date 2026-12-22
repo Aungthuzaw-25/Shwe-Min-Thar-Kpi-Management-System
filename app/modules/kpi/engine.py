@@ -162,7 +162,18 @@ def _live_employment(user) -> EmploymentSnapshot:
 def _row_effective_date(row: UserEmploymentHistory) -> date:
     if row.effective_from is not None:
         return row.effective_from
+    if row.created_at is None:
+        # Legacy/seed rows can lack created_at; treat as earliest.
+        return date.min
     return as_application_time(row.created_at).date()
+
+
+def _row_sort_key(row):
+    return (
+        _row_effective_date(row),
+        row.created_at or datetime.min,
+        str(row.id),
+    )
 
 
 def _pick_employment_as_of(rows, user, as_of: date) -> EmploymentSnapshot:
@@ -175,10 +186,7 @@ def _pick_employment_as_of(rows, user, as_of: date) -> EmploymentSnapshot:
         return _live_employment(user)
     eligible = [row for row in rows if _row_effective_date(row) <= as_of]
     if eligible:
-        row = max(
-            eligible,
-            key=lambda r: (_row_effective_date(r), r.created_at, str(r.id)),
-        )
+        row = max(eligible, key=_row_sort_key)
         return EmploymentSnapshot(
             department_id=row.new_department_id,
             department_name=row.new_department_name,
@@ -190,9 +198,7 @@ def _pick_employment_as_of(rows, user, as_of: date) -> EmploymentSnapshot:
         # Joined after the period started: first period uses live
         # employment.
         return _live_employment(user)
-    earliest = min(
-        rows, key=lambda r: (_row_effective_date(r), r.created_at, str(r.id))
-    )
+    earliest = min(rows, key=_row_sort_key)
     if (
         earliest.old_department_id is not None
         or earliest.old_department_name is not None
