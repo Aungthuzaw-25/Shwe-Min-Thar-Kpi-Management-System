@@ -36,7 +36,7 @@ A highly scalable, secure, and asynchronous Key Performance Indicator (KPI) Mana
 
 - Python 3.11 or newer
 - PostgreSQL, Redis, and an S3-compatible object store (MinIO for local use)
-- Node.js 26.12.1 for the Express/Nunjucks UI and Tailwind CSS (pinned in `web/package.json`, CI, and the Dockerfile)
+- Node.js 26.15.1 for the Express/Nunjucks UI and Tailwind CSS (pinned in `web/package.json`, CI, and the Dockerfile)
 - Docker Engine and the Docker Compose v2 plugin for the isolated QA stack
 - `libmagic` for `python-magic` (for example, `libmagic1` on Debian/Ubuntu)
 

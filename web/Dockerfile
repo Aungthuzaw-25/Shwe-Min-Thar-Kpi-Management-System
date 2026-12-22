@@ -4,7 +4,7 @@
 # SAME pinned inputs as the API image, or the two images' hashes would
 # disagree. app/ is copied only for Tailwind's content scan (templates +
 # app/**/*.py) and is dropped with this stage.
-FROM node:26.12.1-alpine AS asset-builder
+FROM node:26.15.1-alpine AS asset-builder
 
 WORKDIR /app
 COPY tailwind.config.js ./
@@ -17,7 +17,7 @@ RUN apk add --no-cache libc6-compat && \
     tailwindcss -i ./static/css/input.css -o ./static/css/output.css --minify && \
     node tools/build_asset_bundles.mjs
 
-FROM node:26.12.1-alpine
+FROM node:26.15.1-alpine
 
 WORKDIR /app
 COPY web/package.json web/package-lock.json ./web/
