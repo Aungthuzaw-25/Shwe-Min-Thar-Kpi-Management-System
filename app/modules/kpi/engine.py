@@ -410,15 +410,24 @@ async def _find_fallback_formula_for_period(db, user, period, employment=None):
         selectinload(KPIFormula.scoring_rules)
     ).where(
         KPIFormula.department_id == department_id,
-        KPIFormula.user_level == user_level,
         position_filter,
         KPIFormula.status == FormulaStatus.ACTIVE,
         KPIFormula.is_active == True,
         KPIFormula.is_deleted == False,
     )
-    if user.region_town:
-        statement = statement.where(KPIFormula.region_town == user.region_town)
-    candidates = (await db.execute(statement)).scalars().all()
+    # Level compared normalized: formulas may store "Level 2"
+    # while employment normalizes to "L2" (exact SQL match missed).
+    # Region: a formula with no region applies everywhere.
+    candidates = [
+        candidate
+        for candidate in (await db.execute(statement)).scalars().all()
+        if _normalize_user_level(candidate.user_level) == user_level
+        and (
+            not candidate.region_town
+            or not user.region_town
+            or candidate.region_town == user.region_town
+        )
+    ]
     applicable = []
     for candidate in candidates:
         if await formula_applies_to_period(db, candidate, period):
