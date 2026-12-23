@@ -383,10 +383,18 @@ async def test_fallback_formula_resolution_filters_by_membership_level(
 
     session = Session()
     assert await _find_fallback_formula(session, user, "2026-11") is None
-    # First statement reads employment history (empty -> live
-    # employment); the formula query carries the membership level.
+    # Level filtering is normalized in Python now (Level 2 == L2),
+    # so the SQL carries department only; the helper enforces level.
     compiled = session.statements[-1].compile(dialect=postgresql.dialect())
-    assert expected_level in compiled.params.values()
+    assert department_id in compiled.params.values()
+    from app.modules.kpi.engine import _formula_matches_employment
+
+    employment = SimpleNamespace(position_id=position_id, position_name="Position")
+    candidate = SimpleNamespace(
+        user_level=expected_level, region_town=None,
+        position_id=position_id, position_name="Position",
+    )
+    assert _formula_matches_employment(candidate, employment, user, expected_level)
 
 
 @pytest.mark.asyncio

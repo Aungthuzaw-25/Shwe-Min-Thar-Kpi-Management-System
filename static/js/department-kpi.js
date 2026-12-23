@@ -102,7 +102,7 @@
         <td class="p-4"><span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-black ${rankClass(rank)}">${rank}</span></td>
         <td class="p-4"><span class="inline-flex items-center gap-2"><span>${avatar}</span><strong class="text-slate-900">${escapeHTML(item.employee_name)}</strong></span></td>
         <td class="p-4 text-slate-600">${escapeHTML(item.department_name || '—')}</td>
-        <td class="p-4 text-slate-600">${escapeHTML(item.position_name || '—')}</td>
+        <td class="p-4 text-slate-600">${escapeHTML((item.position_name || '—').toUpperCase())}</td>
         <td class="p-4 font-bold text-slate-900">${percentage}</td>
         <td class="p-4"><span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${gradeClass(item.status)}">${escapeHTML(gradeLabel(item.status))}</span></td>
       </tr>`;

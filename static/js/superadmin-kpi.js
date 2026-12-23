@@ -581,7 +581,7 @@ const API_BASE = "/api/v1/kpi";
 
                 const isActiveStyle = formula.status === 'ACTIVE' ? 'border-blue-300 shadow-lg ring-4 ring-blue-50 scale-[1.01]' : 'border-slate-200 shadow-sm hover:shadow-md hover:-translate-y-1';
                 const regionText = formula.region_town ? escapeHTML(formula.region_town) : 'All Regions';
-                const posName = formula.position_name ? escapeHTML(formula.position_name) : 'All Positions';
+                const posName = formula.position_name ? escapeHTML(formula.position_name.toUpperCase()) : 'All Positions';
 
                 const categoryListHtml = (formula.categories || []).map(c => `
                     <div class="text-[10px] sm:text-xs kg-formula-category-row">
