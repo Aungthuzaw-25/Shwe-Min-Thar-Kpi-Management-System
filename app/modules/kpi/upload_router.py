@@ -862,7 +862,7 @@ def _user_metadata(
         "Email": str(user.email),
         "Employee Name": f"{user.first_name} {user.last_name}".strip(),
         "Department": _visible_department_name(user, department_ids) or "N/A",
-        "Position": user.position.name if user.position else "N/A",
+        "Position": (user.position.name if user.position else "N/A").upper(),
         "Level": memberships[0].user_level if memberships else "N/A",
     }
     # KPI timing rule: the template row describes the employee as of
@@ -876,7 +876,7 @@ def _user_metadata(
         ):
             metadata["Department"] = employment.department_name
         if employment.position_name:
-            metadata["Position"] = employment.position_name
+            metadata["Position"] = employment.position_name.upper()
         if employment.user_level:
             metadata["Level"] = employment.user_level
     return metadata

@@ -492,7 +492,7 @@
         id: item.user_id,
         display_name: item.employee_name
       }, 32)}<span>${escapeHTML(item.employee_name)}</span></span></td><td>${escapeHTML(item.department_name || '—')}</td>
-      <td>${escapeHTML(item.position_name || '—')}</td><td>${escapeHTML(item.level || '—')}</td>
+      <td>${escapeHTML((item.position_name || '—').toUpperCase())}</td><td>${escapeHTML(item.level || '—')}</td>
       <td>${Number(item.percentage).toFixed(2)}%</td><td>${escapeHTML(item.status)}</td>
       <td><button type="button" class="executive-link-button" data-user-id="${escapeHTML(item.user_id)}">View details</button></td>
     </tr>`).join('');
@@ -595,7 +595,7 @@
       target.innerHTML = `<h3>${escapeHTML(detail.employee_name)} · ${escapeHTML(detail.period.label)}</h3>
         <dl class="executive-detail-grid">
           <div><dt>Department</dt><dd>${escapeHTML(detail.department_name || 'Unavailable')}</dd></div>
-          <div><dt>Position</dt><dd>${escapeHTML(detail.position_name || 'Unavailable')}</dd></div>
+          <div><dt>Position</dt><dd>${escapeHTML((detail.position_name || 'Unavailable').toUpperCase())}</dd></div>
           <div><dt>Level</dt><dd>${escapeHTML(detail.level || 'Unavailable')}</dd></div>
           <div><dt>Percentage</dt><dd>${Number(detail.percentage).toFixed(2)}%</dd></div>
           <div><dt>Status</dt><dd>${escapeHTML(detail.status)}</dd></div>

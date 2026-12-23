@@ -282,6 +282,24 @@ def _employment_position_filter(employment: EmploymentSnapshot):
     )
 
 
+
+def _formula_matches_employment(candidate, employment, user, user_level) -> bool:
+    """Tolerant targeting match: level normalized (Level 2 == L2),
+    position by id or case-insensitive name (CASHIER == Cashier),
+    region-less formula applies everywhere."""
+    if _normalize_user_level(candidate.user_level) != user_level:
+        return False
+    if candidate.region_town and user.region_town:
+        if candidate.region_town.strip().casefold() != user.region_town.strip().casefold():
+            return False
+    if employment.position_id and candidate.position_id:
+        return candidate.position_id == employment.position_id
+    candidate_name = (candidate.position_name or "").strip().casefold()
+    employment_name = (employment.position_name or "").strip().casefold()
+    if candidate_name and employment_name:
+        return candidate_name == employment_name
+    return not candidate_name and not candidate.position_id
+
 async def _find_fallback_formula(db, user, target_month: str, employment=None):
     if employment is None:
         year, month = (int(part) for part in target_month.split("-"))
@@ -291,13 +309,10 @@ async def _find_fallback_formula(db, user, target_month: str, employment=None):
         department_id = user.position.department_id
     if not department_id or not user_level:
         return None
-    position_filter = _employment_position_filter(employment)
     statement = select(KPIFormula).options(
         selectinload(KPIFormula.scoring_rules)
     ).where(
         KPIFormula.department_id == department_id,
-        KPIFormula.user_level == user_level,
-        position_filter,
         KPIFormula.status == FormulaStatus.ACTIVE,
         KPIFormula.is_active == True,
         KPIFormula.is_deleted == False,
@@ -306,12 +321,14 @@ async def _find_fallback_formula(db, user, target_month: str, employment=None):
             KPIFormula.effective_month <= target_month,
         ),
     )
-    if user.region_town:
-        statement = statement.where(KPIFormula.region_town == user.region_town)
     statement = statement.order_by(
         desc(KPIFormula.effective_month), desc(KPIFormula.version), KPIFormula.id
     )
-    formulas = (await db.execute(statement)).scalars().all()
+    formulas = [
+        candidate
+        for candidate in (await db.execute(statement)).scalars().all()
+        if _formula_matches_employment(candidate, employment, user, user_level)
+    ]
     _validate_fallback_formula_priority(formulas)
     return formulas[0] if formulas else None
 
@@ -405,28 +422,18 @@ async def _find_fallback_formula_for_period(db, user, period, employment=None):
         department_id = user.position.department_id
     if not department_id or not user_level:
         return None
-    position_filter = _employment_position_filter(employment)
     statement = select(KPIFormula).options(
         selectinload(KPIFormula.scoring_rules)
     ).where(
         KPIFormula.department_id == department_id,
-        position_filter,
         KPIFormula.status == FormulaStatus.ACTIVE,
         KPIFormula.is_active == True,
         KPIFormula.is_deleted == False,
     )
-    # Level compared normalized: formulas may store "Level 2"
-    # while employment normalizes to "L2" (exact SQL match missed).
-    # Region: a formula with no region applies everywhere.
     candidates = [
         candidate
         for candidate in (await db.execute(statement)).scalars().all()
-        if _normalize_user_level(candidate.user_level) == user_level
-        and (
-            not candidate.region_town
-            or not user.region_town
-            or candidate.region_town == user.region_town
-        )
+        if _formula_matches_employment(candidate, employment, user, user_level)
     ]
     applicable = []
     for candidate in candidates:

@@ -461,7 +461,7 @@ def test_transfer_scope_both_admins_may_upload(tmp_path):
             employment = await employment_as_of(db, user, date(2026, 11, 1))
         metadata = _user_metadata(user, alpha_scope, employment)
         assert metadata["Department"] == "Alpha"
-        assert metadata["Position"] == "Executive"
+        assert metadata["Position"] == "EXECUTIVE"
         assert metadata["Level"] == "L2"
 
     _run(

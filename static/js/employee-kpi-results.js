@@ -297,7 +297,7 @@
       target.innerHTML = `<h3>${escapeHTML(detail.employee_name)} · ${escapeHTML(detail.period.label)}</h3>
         <dl class="exec-detail-grid">
           <div><dt>Department</dt><dd>${escapeHTML(detail.department_name || 'Unavailable')}</dd></div>
-          <div><dt>Position</dt><dd>${escapeHTML(detail.position_name || 'Unavailable')}</dd></div>
+          <div><dt>Position</dt><dd>${escapeHTML((detail.position_name || 'Unavailable').toUpperCase())}</dd></div>
           <div><dt>Level</dt><dd>${escapeHTML(detail.level || 'Unavailable')}</dd></div>
           <div><dt>Percentage</dt><dd>${Number(detail.percentage).toFixed(2)}%</dd></div>
           <div><dt>Status</dt><dd>${escapeHTML(detail.status)}</dd></div>
