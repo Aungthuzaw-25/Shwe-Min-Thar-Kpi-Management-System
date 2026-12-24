@@ -380,8 +380,11 @@ def _is_empty(value: Any) -> bool:
 def _finite_number(value: Any) -> float | None:
     if isinstance(value, bool) or _is_empty(value):
         return None
+    text = str(value).strip().translate(
+        str.maketrans("၀၁၂၃၄၅၆၇၈၉", "0123456789")
+    )
     try:
-        number = float(Decimal(str(value).strip()))
+        number = float(Decimal(text))
     except (InvalidOperation, TypeError, ValueError):
         return None
     return number if math.isfinite(number) else None

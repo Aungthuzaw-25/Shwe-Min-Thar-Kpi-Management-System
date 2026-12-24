@@ -927,7 +927,7 @@ const API_BASE = "/api/v1/kpi";
 
     function isSystemTimelinessCategoryName(name) {
         const normalized = (name || '').trim().toLowerCase();
-        return normalized === 'အချိန်မှီမတင်ပြခြင်း' || normalized.includes('အချိန်မှီ') || normalized.includes('အချိန်မီ') || normalized.includes('နောက်ကျ') || normalized.includes('late submission') || normalized.includes('timeliness') || normalized.includes('late');
+        return normalized === 'အချိန်မီတင်ပြခြင်း' || normalized.includes('အချိန်မှီ') || normalized.includes('အချိန်မီ') || normalized.includes('နောက်ကျ') || normalized.includes('late submission') || normalized.includes('timeliness') || normalized.includes('late');
     }
 
     // Category-name suggestions for the Formula Builder. The engine only
@@ -1125,7 +1125,7 @@ const API_BASE = "/api/v1/kpi";
         const cId = `cat_block_${categoryIndex}`;
         const rawName = catData && catData.name ? catData.name : "";
         const isTimeliness = isSystemTimelinessCategoryName(rawName);
-        const nameVal = escapeHTML(isTimeliness ? 'အချိန်မှီမတင်ပြခြင်း' : rawName);
+        const nameVal = escapeHTML(isTimeliness ? 'အချိန်မီတင်ပြခြင်း' : rawName);
         const weightVal = catData && catData.weight ? (Number.parseFloat(catData.weight) * 100).toFixed(0) : "";
         const typeVal = catData && catData.evaluation_type ? escapeHTML(catData.evaluation_type) : "DEDUCTION";
 
@@ -1135,7 +1135,7 @@ const API_BASE = "/api/v1/kpi";
             </button>
         `;
         const nameInputHtml = isTimeliness
-            ? `<input type="text" id="cat_name_${cId}" readonly disabled class="cat-name w-full bg-emerald-50 border border-emerald-200 p-3 sm:p-4 rounded-xl text-xs sm:text-sm font-bold text-emerald-900 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none transition-all shadow-inner cursor-not-allowed kg-control" placeholder="System-defined timeliness category" value="အချိန်မှီမတင်ပြခြင်း">`
+            ? `<input type="text" id="cat_name_${cId}" readonly disabled class="cat-name w-full bg-emerald-50 border border-emerald-200 p-3 sm:p-4 rounded-xl text-xs sm:text-sm font-bold text-emerald-900 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none transition-all shadow-inner cursor-not-allowed kg-control" placeholder="System-defined timeliness category" value="အချိန်မီတင်ပြခြင်း">`
             : `<input type="text" id="cat_name_${cId}" class="cat-name w-full bg-slate-50 border border-slate-200 p-3 sm:p-4 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none transition-all shadow-inner kg-control" placeholder="e.g. Sales Performance" value="${nameVal}">`;
         const nameHintHtml = isTimeliness
             ? ''
@@ -1417,7 +1417,7 @@ const API_BASE = "/api/v1/kpi";
             totalWeight += cWeightRaw;
 
             if (isSystemTimelinessCategoryName(cName)) {
-                cNameElement.value = 'အချိန်မှီမတင်ပြခြင်း';
+                cNameElement.value = 'အချိန်မီတင်ပြခြင်း';
             }
 
             if(!cName || Number.isNaN(cWeightRaw)) { validationError = "All categories must have a valid Name and Weight."; return; }
@@ -1484,7 +1484,7 @@ const API_BASE = "/api/v1/kpi";
             const catName = String(cat.name || '').trim();
             const normalized = catName.toLowerCase();
             if (isSystemTimelinessCategoryName(catName)) {
-                cat.name = 'အချိန်မှီမတင်ပြခြင်း';
+                cat.name = 'အချိန်မီတင်ပြခြင်း';
                 hasLateCategory = true;
                 if (Number.parseFloat(cat.weight) >= 0.01 || Number.parseFloat(cat.weight) >= 1) {
                     isWeightValid = true;
@@ -1492,15 +1492,8 @@ const API_BASE = "/api/v1/kpi";
             }
         });
 
-        // Validation စစ်ဆေးခြင်း
-        if (!hasLateCategory) {
-            showToast("Formula တွင် 'အချိန်မှီမတင်ပြခြင်း (Late Submission)' Category မဖြစ်မနေ ပါဝင်ရပါမည်။", "error");
-            return;
-        }
-        if (!isWeightValid) {
-            showToast("'အချိန်မှီမတင်ပြခြင်း' Category အတွက် အနည်းဆုံး 1% သတ်မှတ်ပေးရပါမည်။", "error");
-            return;
-        }
+        // Timeliness category is auto-added by the server
+        // (အချိန်မီတင်ပြခြင်း, >=1% rebalanced) — never block create.
         // 🌟 END OF VALIDATION 🌟
 
         if(Math.abs(totalWeight - 100) > 0.01) return showToast(`Total category weights must equal exactly 100%. Current: ${totalWeight}%`, "error");
