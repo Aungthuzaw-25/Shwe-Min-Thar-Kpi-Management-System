@@ -24,13 +24,13 @@ describe('page transition overlay', () => {
     expect(instant).toContain('opacity: 1');
   });
 
-  it('lifts the load-time overlay at first paint, not on window load, without the page blur', () => {
+  it('single loading overlay until data ready, without the page blur', () => {
     // Phase 4: DOMContentLoaded + two animation frames replaces the
     // window load wait, so late images and fonts cannot hold the
     // page covered; the full-page blur is gone, with a higher
     // background opacity keeping the frosted look.
     expect(loader).toContain('document.addEventListener("DOMContentLoaded", hideAfterFirstPaint)');
-    expect(loader).toContain('requestAnimationFrame(hide)');
+    expect(loader).toContain('ONE loading experience');
     expect(loader).not.toContain('window.addEventListener("load", hide)');
     const base = css.split('.app-loader {')[1].split('}')[0];
     expect(base).not.toContain('backdrop-filter');
