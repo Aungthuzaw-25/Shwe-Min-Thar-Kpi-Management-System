@@ -973,10 +973,44 @@ async def export_kpi_template(
         employment_by_user = await employment_as_of_bulk(
             db, users, as_application_time(period.start_date).date()
         )
-        for user in users:
-            formula = await _resolve_user_formula(
-                db, user, period, employment_by_user.get(user.id)
+        # Memoize by employment targeting: employees sharing
+        # department/level/position resolve to the same formula, so
+        # resolve once per distinct targeting instead of per user
+        # (sequential per-user queries over Neon were the long wait).
+        _formula_cache: dict = {}
+        # Explicit per-user assignments must never share a cached
+        # resolution: bulk-load assigned user ids for this period.
+        from sqlalchemy import select as _select
+
+        from app.modules.kpi.models import KPIAssignment as _KPIAssignment
+
+        _assigned_ids = set(
+            (
+                await db.execute(
+                    _select(_KPIAssignment.user_id).where(
+                        _KPIAssignment.kpi_period_id == period.id,
+                        _KPIAssignment.is_deleted == False,
+                    )
+                )
             )
+            .scalars()
+            .all()
+        )
+        for user in users:
+            emp = employment_by_user.get(user.id)
+            cache_key = (
+                str(getattr(emp, "department_id", None)),
+                getattr(emp, "user_level", None),
+                str(getattr(emp, "position_id", None)),
+                getattr(emp, "position_name", None),
+                getattr(user, "region_town", None),
+                str(user.id) if user.id in _assigned_ids else "",
+            )
+            if cache_key not in _formula_cache:
+                _formula_cache[cache_key] = await _resolve_user_formula(
+                    db, user, period, emp
+                )
+            formula = _formula_cache[cache_key]
             if formula is not None:
                 formulas_by_user[user.id] = formula
         if not formulas_by_user:
