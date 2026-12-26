@@ -73,7 +73,7 @@ OPERATORS = {
 
 # 🌟 ENTERPRISE FIX: Extract hardcoded localization strings to maintainable constants
 LATE_SUBMISSION_KEYWORDS = ["late", "အချိန်", "နောက်ကျ"]
-DEFAULT_LATE_CAT_NAME = "အချိန်မှီမတင်ပြခြင်း"
+DEFAULT_LATE_CAT_NAME = "အချိန်မီတင်ပြခြင်း"
 KPI_RECORD_NOT_FOUND = "KPI record was not found."
 
 
@@ -176,6 +176,30 @@ def _row_sort_key(row):
     )
 
 
+
+def _fill_missing_from_live(snapshot: EmploymentSnapshot, user) -> EmploymentSnapshot:
+    """Partial history rows (NULL dept/level/position) must not make
+    an employee unmatchable: missing fields fall back to live
+    employment. Present snapshot fields always win (timing rule)."""
+    if all(
+        value is not None
+        for value in (
+            snapshot.department_id,
+            snapshot.position_id,
+            snapshot.position_name,
+            snapshot.user_level,
+        )
+    ):
+        return snapshot
+    live = _live_employment(user)
+    return EmploymentSnapshot(
+        department_id=snapshot.department_id or live.department_id,
+        department_name=snapshot.department_name or live.department_name,
+        position_id=snapshot.position_id or live.position_id,
+        position_name=snapshot.position_name or live.position_name,
+        user_level=snapshot.user_level or live.user_level,
+    )
+
 def _pick_employment_as_of(rows, user, as_of: date) -> EmploymentSnapshot:
     """Boundary rules from the Database design doc: a change applies
     to a period iff its effective date is on or before the period
@@ -187,12 +211,15 @@ def _pick_employment_as_of(rows, user, as_of: date) -> EmploymentSnapshot:
     eligible = [row for row in rows if _row_effective_date(row) <= as_of]
     if eligible:
         row = max(eligible, key=_row_sort_key)
-        return EmploymentSnapshot(
-            department_id=row.new_department_id,
-            department_name=row.new_department_name,
-            position_id=row.new_position_id,
-            position_name=row.new_position_name,
-            user_level=_normalize_user_level(row.new_user_level),
+        return _fill_missing_from_live(
+            EmploymentSnapshot(
+                department_id=row.new_department_id,
+                department_name=row.new_department_name,
+                position_id=row.new_position_id,
+                position_name=row.new_position_name,
+                user_level=_normalize_user_level(row.new_user_level),
+            ),
+            user,
         )
     if user.created_at and as_application_time(user.created_at).date() > as_of:
         # Joined after the period started: first period uses live
@@ -206,21 +233,27 @@ def _pick_employment_as_of(rows, user, as_of: date) -> EmploymentSnapshot:
         or earliest.old_position_name is not None
         or earliest.old_user_level is not None
     ):
-        return EmploymentSnapshot(
-            department_id=earliest.old_department_id,
-            department_name=earliest.old_department_name,
-            position_id=earliest.old_position_id,
-            position_name=earliest.old_position_name,
-            user_level=_normalize_user_level(earliest.old_user_level),
+        return _fill_missing_from_live(
+            EmploymentSnapshot(
+                department_id=earliest.old_department_id,
+                department_name=earliest.old_department_name,
+                position_id=earliest.old_position_id,
+                position_name=earliest.old_position_name,
+                user_level=_normalize_user_level(earliest.old_user_level),
+            ),
+            user,
         )
     # Launch seed: employment at launch is the best proxy for
     # pre-launch periods.
-    return EmploymentSnapshot(
-        department_id=earliest.new_department_id,
-        department_name=earliest.new_department_name,
-        position_id=earliest.new_position_id,
-        position_name=earliest.new_position_name,
-        user_level=_normalize_user_level(earliest.new_user_level),
+    return _fill_missing_from_live(
+        EmploymentSnapshot(
+            department_id=earliest.new_department_id,
+            department_name=earliest.new_department_name,
+            position_id=earliest.new_position_id,
+            position_name=earliest.new_position_name,
+            user_level=_normalize_user_level(earliest.new_user_level),
+        ),
+        user,
     )
 
 

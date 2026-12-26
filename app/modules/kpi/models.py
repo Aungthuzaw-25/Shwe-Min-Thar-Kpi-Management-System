@@ -3,6 +3,7 @@ Enterprise KPI Domain Models (Single Source of Truth)
 Enhanced with High-Performance Indexing & Referential Integrity
 """
 import enum
+from uuid import uuid4
 
 from sqlalchemy import (
     JSON,
@@ -444,7 +445,7 @@ class KpiCategory(BaseModel):
 
     __tablename__ = "kpi_categories"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, default=func.gen_random_uuid())
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid4)
     name = Column(String(100), nullable=False, unique=True, index=True)
     kind = Column(String(20), nullable=False, default="CUSTOM", server_default="CUSTOM")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

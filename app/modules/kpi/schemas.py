@@ -6,7 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.kpi.models import FormulaScope, FormulaStatus, KPIStatus, PeriodType
 
-TIMELINESS_CATEGORY_NAME = "အချိန်မှီမတင်ပြခြင်း"
+TIMELINESS_CATEGORY_NAME = "အချိန်မီတင်ပြခြင်း"
+TIMELINESS_DEDUCTION_RULE_NAME = "အချိန်မီမတင်ပြခြင်း"
 TIMELINESS_CATEGORY_DESCRIPTION = "System-defined timeliness KPI category"
 
 
@@ -51,7 +52,7 @@ def _default_timeliness_deductions() -> list["KPIDeductionItem"]:
     late tasks the engine counted (gap G1)."""
     return [
         KPIDeductionItem(
-            name=TIMELINESS_CATEGORY_NAME,
+            name=TIMELINESS_DEDUCTION_RULE_NAME,
             measure_type="count",
             rules=[
                 KPIDeductionRule(operator=">=", value=1, deduct_score=2),
@@ -303,7 +304,7 @@ class KPIFormulaCreate(BaseModel):
             raise ValueError(f"Category Weights စုစုပေါင်းသည် 1.0 (100%) ဖြစ်ရပါမည်။ လက်ရှိ: {total_weight}")
         late_category = next((cat for cat in self.categories if cat.name.strip() == TIMELINESS_CATEGORY_NAME), None)
         if late_category is None or float(late_category.weight) < 0.01:
-            raise ValueError("အချိန်မှီမတင်ပြခြင်း category အတွက် weight သည် 1% အနည်းဆုံး ဖြစ်ရမည်။")
+            raise ValueError("အချိန်မီတင်ပြခြင်း category အတွက် weight သည် 1% အနည်းဆုံး ဖြစ်ရမည်။")
         return self
 
 class KPIFormulaUpdate(BaseModel):
@@ -327,7 +328,7 @@ class KPIFormulaUpdate(BaseModel):
                 raise ValueError(f"Category Weights စုစုပေါင်းသည် 1.0 (100%) ဖြစ်ရပါမည်။ လက်ရှိ: {total_weight}")
             late_category = next((cat for cat in self.categories if cat.name.strip() == TIMELINESS_CATEGORY_NAME), None)
             if late_category is None or float(late_category.weight) < 0.01:
-                raise ValueError("အချိန်မှီမတင်ပြခြင်း category အတွက် weight သည် 1% အနည်းဆုံး ဖြစ်ရမည်။")
+                raise ValueError("အချိန်မီတင်ပြခြင်း category အတွက် weight သည် 1% အနည်းဆုံး ဖြစ်ရမည်။")
         return self
 
 class KPIFormulaResponse(KPIFormulaCreate):
