@@ -35,6 +35,13 @@ function registerPage(app, path, template, { allowedRoles, employee = false, ext
     if (allowedRoles && !allowedRoles.includes(userRole)) {
       return redirect(response, "/dashboard");
     }
+    const pagePermissions = PAGE_PERMISSIONS[path];
+    if (pagePermissions) {
+      const map = pageContext.permission_map;
+      if (userRole !== "Super Admin" && map && !pagePermissions.some((code) => map[code])) {
+        return redirect(response, "/dashboard");
+      }
+    }
 
     let context = pageContext;
     if (extras) context = { ...context, ...extras(base, request) };
@@ -61,6 +68,24 @@ function resolvePeriodsView(query = {}) {
   if (PERIODS_VIEWS.includes(query.view)) return query.view;
   return "evaluation";
 }
+
+// Page visibility follows effective permissions (Zenn, 2026-12-26):
+// SA per-user override closing a code hides the page for that person.
+const PAGE_PERMISSIONS = {
+  "/superadmin/users": ["users.view"],
+  "/superadmin/departments": ["department.view"],
+  "/superadmin/permissions": ["system.permissions.manage"],
+  "/superadmin/kpi": ["kpi.view"],
+  "/superadmin/department-kpi": ["kpi.view"],
+  "/superadmin/employee-kpi-results": ["kpi.view"],
+  "/superadmin/kpi-upload": ["kpi.upload", "report.export"],
+  "/superadmin/targets": ["kpi.target.edit", "kpi.view"],
+  "/superadmin/reports": ["report.view"],
+  "/kpi-periods": ["kpi.period.create", "kpi.period.edit", "kpi.view"],
+  "/system-settings": ["system.settings.view"],
+  "/superadmin/audit-logs": ["system.audit.view"],
+  "/superadmin/system-logs": ["system.audit.view", "system.settings.view"],
+};
 
 export function registerDashboardRoutes(app) {
   registerPage(app, "/superadmin/dashboard", "dashboard/superadmin.njk", {

@@ -26,7 +26,7 @@ function backendFor(role, level = "L2") {
       }
       if (path === "/api/v1/auth/me/accounts") return accountData;
       if (path === "/api/v1/permissions/me") {
-        return { permissions: { "tasks.view": true, "tasks.create": true } };
+        return { permissions: { "tasks.view": true, "tasks.create": true, "kpi.upload": true, "report.export": true, "users.view": true, "department.view": true, "system.permissions.manage": true, "kpi.view": true, "kpi.target.edit": true, "report.view": true, "kpi.period.create": true, "system.settings.view": true, "system.audit.view": true } };
       }
       throw new Error(`Unexpected backend route: ${path}`);
     }),

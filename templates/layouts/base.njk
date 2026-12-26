@@ -167,6 +167,7 @@
             
             <div class="nav-group-label">Organization</div>
             <!-- Users -->
+{% if user_role == "Super Admin" or not permission_map or permission_map["users.view"] %}
             <a href="/superadmin/users" data-sidebar-submenu="users" aria-controls="sidebar-submenu-users" aria-expanded="{% if active_page == 'users' %}true{% else %}false{% endif %}" class="{% if active_page == 'users' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg> Users
                 <svg class="sidebar-submenu__chev ml-auto w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -175,8 +176,10 @@
                 <a class="sidebar-submenu__row" href="/superadmin/users?view=active" role="menuitem">Active Users</a>
                 <a class="sidebar-submenu__row" href="/superadmin/users?view=deleted" role="menuitem">Deleted Users</a>
             </div>
+            {% endif %}
 
             <!-- Departments -->
+{% if user_role == "Super Admin" or not permission_map or permission_map["department.view"] %}
             <a href="/superadmin/departments" data-sidebar-submenu="departments" aria-controls="sidebar-submenu-departments" aria-expanded="{% if active_page == 'departments' %}true{% else %}false{% endif %}" class="{% if active_page == 'departments' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg> Departments
                 <svg class="sidebar-submenu__chev ml-auto w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -185,6 +188,8 @@
                 <a class="sidebar-submenu__row" href="/superadmin/departments?view=active" role="menuitem">Active Departments</a>
                 <a class="sidebar-submenu__row" href="/superadmin/departments?view=deleted" role="menuitem">Trash</a>
             </div>
+            {% endif %}
+{% if user_role == "Super Admin" or not permission_map or permission_map["system.permissions.manage"] %}
             <a href="/superadmin/permissions" data-sidebar-submenu="permissions" aria-controls="sidebar-submenu-permissions" aria-expanded="{% if active_page == 'permissions' %}true{% else %}false{% endif %}" class="{% if active_page == 'permissions' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a3 3 0 11-6 0 3 3 0 016 0zm3 14H6v-2a6 6 0 0112 0v2zm-3-9h6m-3-3v6"></path></svg> Permissions
                 <svg class="sidebar-submenu__chev ml-auto w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -194,6 +199,7 @@
                 <a class="sidebar-submenu__row" href="/superadmin/permissions?view=users" role="menuitem">User Overrides</a>
                 <a class="sidebar-submenu__row" href="/superadmin/permissions?view=audit" role="menuitem">Permission Audit</a>
             </div>
+            {% endif %}
 
             {% if user_role in ['Super Admin'] %}
             <a href="/superadmin/super-admins" class="{% if active_page == 'super_admin_management' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
@@ -211,6 +217,7 @@
 
             <div class="nav-group-label">Performance</div>
             <!-- KPIs -->
+{% if user_role == "Super Admin" or not permission_map or permission_map["kpi.view"] %}
             <a href="/superadmin/kpi" data-sidebar-submenu="kpis" aria-controls="sidebar-submenu-kpis" aria-expanded="{% if active_page == 'kpis' %}true{% else %}false{% endif %}" class="{% if active_page == 'kpis' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors"{% if active_page == 'kpis' %} aria-current="page"{% endif %}>
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg> KPIs
                 <svg class="sidebar-submenu__chev ml-auto w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -220,13 +227,17 @@
                 <a class="sidebar-submenu__row" href="/superadmin/kpi?view=records" role="menuitem">KPI Records (Edit)</a>
                 <a class="sidebar-submenu__row" href="/superadmin/kpi?view=settings" role="menuitem">KPI On/Off by Level</a>
             </div>
+            {% endif %}
 
-            <!-- KPI Upload -->
+            <!-- KPI Upload: hidden without kpi.upload/report.export (Zenn, 2026-12-26) -->
+            {% if user_role == "Super Admin" or not permission_map or permission_map["kpi.upload"] or permission_map["report.export"] %}
             <a href="/superadmin/kpi-upload" class="{% if active_page == 'kpi_upload' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg> KPI Import
             </a>
+            {% endif %}
 
             <!-- KPI Periods -->
+{% if user_role == "Super Admin" or not permission_map or permission_map["kpi.view"] %}
             <a href="/kpi-periods" data-sidebar-submenu="kpi_periods" aria-controls="sidebar-submenu-kpi_periods" aria-expanded="{% if active_page == 'kpi_periods' %}true{% else %}false{% endif %}" class="{% if active_page == 'kpi_periods' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg> KPI Periods
                 <svg class="sidebar-submenu__chev ml-auto w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -235,22 +246,29 @@
                 <a class="sidebar-submenu__row" href="/kpi-periods?view=evaluation" role="menuitem">Evaluation Periods</a>
                 <a class="sidebar-submenu__row" href="/kpi-periods?view=manual" role="menuitem">Manual Engine</a>
             </div>
+            {% endif %}
 
             <!-- Targets -->
+{% if user_role == "Super Admin" or not permission_map or permission_map["kpi.target.edit"] or permission_map["kpi.view"] %}
             <a href="/superadmin/targets" class="{% if active_page == 'targets' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg> Targets
             </a>
+            {% endif %}
 
             <!-- Reports -->
+{% if user_role == "Super Admin" or not permission_map or permission_map["report.view"] %}
             <a href="/superadmin/reports" class="{% if active_page == 'reports' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg> Departed Records
             </a>
+            {% endif %}
 
             <div class="nav-group-label">Operations</div>
             <!-- Action Plans -->
+{% if user_role == "Super Admin" or not permission_map or permission_map["kpi.action_plan.create"] or permission_map["kpi.view"] %}
             <a href="/action-plans" class="{% if active_page == 'action_plans' %}sidebar-item-active{% else %}sidebar-item text-slate-300{% endif %} flex items-center px-4 py-3 rounded-xl transition-colors">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg> Action Plans
             </a>
+            {% endif %}
 
            <div class="nav-group-label">Governance</div>
            <!-- Super Admin Process Tracking Sidebar Link (SA only) -->

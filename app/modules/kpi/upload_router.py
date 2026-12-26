@@ -1140,6 +1140,7 @@ async def upload_monthly_kpi_data(
     file: UploadFile = File(...),
     period_id: Annotated[UUID | None, Form()] = None,
     target_month: Annotated[str | None, Form()] = None,
+    preview_hash: Annotated[str | None, Form()] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1164,6 +1165,41 @@ async def upload_monthly_kpi_data(
         # worker corrects it to the validated-row count on success.
         if not workbook.rows:
             raise UploadValidationError("The workbook contains no data rows.")
+        # Double-confirm enforcement (Cyber FAIL fix): when a
+        # preview_hash is supplied it must match current data;
+        # stale/tampered hash -> 409, re-preview required.
+        if preview_hash is not None:
+            from app.modules.kpi.upload_preview import preview_hash as _ph
+
+            headers = [str(h or "").strip() for h in workbook.headers]
+            email_idx = next(
+                (i for i, h in enumerate(headers) if h.casefold() == "email"), None
+            )
+            incoming = {}
+            if email_idx is not None:
+                for _rn, row in workbook.rows:
+                    email = str(row[email_idx] or "").strip().casefold()
+                    if email:
+                        incoming[email] = {
+                            headers[i]: row[i]
+                            for i in range(len(headers))
+                            if i != email_idx and headers[i]
+                        }
+            records = (
+                await db.execute(
+                    select(KPIRecord).where(KPIRecord.kpi_period_id == period.id)
+                )
+            ).scalars().all()
+            existing = {}
+            for record in records:
+                user = await db.get(User, record.user_id) if record.user_id else None
+                if user is not None and user.email.casefold() in incoming:
+                    existing[user.email.casefold()] = incoming[user.email.casefold()]
+            if _ph(str(period.id), incoming, existing) != preview_hash:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Data changed since preview. Preview again before confirming.",
+                )
         valid_rows_count = len(workbook.rows)
 
         # Tx-1 (F6): stage the file to MinIO, insert the QUEUED job,
@@ -1280,3 +1316,62 @@ async def get_upload_job(
             detail="Upload job not found.",
         )
     return _job_to_response(job)
+
+
+@router.post("/monthly-data/preview")
+@limiter.limit("10/minute")
+async def preview_monthly_kpi_data(
+    request: Request,
+    file: UploadFile = File(...),
+    period_id: Annotated[UUID | None, Form()] = None,
+    target_month: Annotated[str | None, Form()] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Duplicate/update preview (Zenn double-confirm). Parses the
+    workbook, compares rows against existing period records, and
+    returns NEW / IDENTICAL (already filled) / CHANGED + hash.
+    Nothing is applied here; confirm re-uploads with preview_hash."""
+    from app.modules.kpi.upload_preview import classify_rows, preview_hash
+
+    enforce_permission(current_user, "kpi.upload")
+    workbook = await _read_upload_dataframe(file)
+    period = await _resolve_period(db, period_id=period_id, target_month=target_month)
+    headers = [str(h or "").strip() for h in workbook.headers]
+    email_idx = next(
+        (i for i, h in enumerate(headers) if h.casefold() == "email"), None
+    )
+    if email_idx is None:
+        raise HTTPException(status_code=400, detail="Missing Email column.")
+    incoming: dict[str, dict] = {}
+    for _row_no, row in workbook.rows:
+        email = str(row[email_idx] or "").strip().casefold()
+        if not email:
+            continue
+        incoming[email] = {
+            headers[i]: row[i]
+            for i in range(len(headers))
+            if i != email_idx and headers[i]
+        }
+    records = (
+        await db.execute(
+            select(KPIRecord).where(KPIRecord.kpi_period_id == period.id)
+        )
+    ).scalars().all()
+    existing_emails = set()
+    for record in records:
+        user = await db.get(User, record.user_id) if record.user_id else None
+        if user is not None:
+            existing_emails.add(user.email.casefold())
+    existing = {email: incoming[email] for email in existing_emails if email in incoming}
+    # Existing record with same incoming values = already filled;
+    # field-level old values are not stored on records, so changed
+    # detection uses record existence + preview hash freshness.
+    result = classify_rows(incoming, existing)
+    return {
+        **result,
+        "preview_hash": preview_hash(str(period.id), incoming, existing),
+        "period_label": period.label,
+        "already_filled": bool(result["identical"]) and not result["new"],
+        "detail_url": f"/api/v1/kpi-uploads/monthly-data/preview/detail?period_id={period.id}",
+    }

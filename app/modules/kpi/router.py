@@ -20,6 +20,7 @@ from app.core.dependencies import (
     has_effective_permission,
 )
 from app.core.timezone import APPLICATION_TIMEZONE
+from app.core.cache import cached_json, invalidate_prefix, scope_fingerprint
 from app.core.idempotency import idempotency_guard
 from app.database.connection import AsyncSessionLocal, get_db
 from app.models.audit_log import AuditLog
@@ -361,10 +362,17 @@ async def get_kpi_formulas(
     current_user: User = Depends(get_current_user)
 ):
     enforce_permission(current_user, PERM_KPI_VIEW)
-    formulas = await kpi_repo.get_all_formulas(db, skip=skip, limit=limit)
-    department_ids = await get_authorized_department_ids(db, current_user)
-    visible = formulas if department_ids is None else [formula for formula in formulas if str(formula.department_id) in department_ids]
-    return [await _formula_response(db, formula) for formula in visible]
+
+    async def _load():
+        formulas = await kpi_repo.get_all_formulas(db, skip=skip, limit=limit)
+        department_ids = await get_authorized_department_ids(db, current_user)
+        visible = formulas if department_ids is None else [formula for formula in formulas if str(formula.department_id) in department_ids]
+        return [await _formula_response(db, formula) for formula in visible]
+
+    # Scope-fingerprint key: no cross-role/user cache leakage.
+    return await cached_json(
+        "formulas", f"{scope_fingerprint(current_user)}:{skip}:{limit}", 60, _load
+    )
 
 @router.put('/formulas/{formula_id}/toggle', response_model=KPIFormulaResponse, responses={404: {"description": "Not Found"}, 500: {"description": "Internal Server Error"}})
 async def toggle_kpi_formula(
@@ -380,6 +388,7 @@ async def toggle_kpi_formula(
             raise HTTPException(status_code=404, detail=ERR_FORMULA_NOT_FOUND)
             
         toggled = await kpi_repo.toggle_formula_status(db, formula, payload.is_active)
+        await invalidate_prefix("formulas")
         return await _formula_response(db, toggled)
     except SQLAlchemyError as e:
         await db.rollback()
