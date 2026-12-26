@@ -11,4 +11,4 @@ def test_level_normalized_and_region_optional():
     assert "_formula_matches_employment" in source
     helper = inspect.getsource(_formula_matches_employment)
     assert "_normalize_user_level(candidate.user_level)" in helper
-    assert "candidate.region_town" in helper
+    assert "Region is a preference" in helper

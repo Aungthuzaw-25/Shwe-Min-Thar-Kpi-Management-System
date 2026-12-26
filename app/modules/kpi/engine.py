@@ -322,9 +322,8 @@ def _formula_matches_employment(candidate, employment, user, user_level) -> bool
     region-less formula applies everywhere."""
     if _normalize_user_level(candidate.user_level) != user_level:
         return False
-    if candidate.region_town and user.region_town:
-        if candidate.region_town.strip().casefold() != user.region_town.strip().casefold():
-            return False
+    # Region is a preference, never a hard block (Zenn case:
+    # formula YGN, employee Taunggyi matched nobody).
     if employment.position_id and candidate.position_id:
         return candidate.position_id == employment.position_id
     candidate_name = (candidate.position_name or "").strip().casefold()

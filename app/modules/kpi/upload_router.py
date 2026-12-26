@@ -931,7 +931,7 @@ async def get_import_periods(
 
 
 @router.get("/export-template", summary="Download the official KPI import template")
-@limiter.limit("10/minute")
+@limiter.limit("60/minute")
 async def export_kpi_template(
     request: Request,
     period_id: UUID = Query(...),
