@@ -34,6 +34,8 @@ HOW_TO_FILL_LINES = (
     "   The target itself is stored in the system — never type it here.",
     "3. Discipline — enter deduction counts in the rule columns.",
     "Level comes from the system — editing it in Excel does not change the score.",
+    "Off Day: mark only actual holidays in their own month (e.g. Jan 2 in the January template). A substitute working Sunday is a normal working day — do not mark it as Off Day.",
+    "ပိတ်ရက်: တကယ့်ပိတ်ရက်ကိုသာ ၎င်း၏လတွင် မှတ်ပါ (ဥပမာ Jan 2 ကို January template တွင်)။ အစားထိုး ဆင်းရသော တနင်္ဂနွေသည် ပုံမှန်အလုပ်ရက်ဖြစ်သည် — ပိတ်ရက်အဖြစ် မမှတ်ပါနှင့်။",
     "Do not change the headers (row 1 of the KPI_Data sheet) or the sheet name.",
     "Download alone does nothing — re-upload the filled file with Upload & Calculate to calculate.",
 )
