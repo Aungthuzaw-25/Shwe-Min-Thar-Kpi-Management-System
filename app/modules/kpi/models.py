@@ -6,6 +6,7 @@ import enum
 from uuid import uuid4
 
 from sqlalchemy import (
+    text,
     JSON,
     Boolean,
     CheckConstraint,
@@ -509,3 +510,66 @@ class KpiUploadJob(BaseModel):
     started_at = Column(DateTime(timezone=True), nullable=True)
     finished_at = Column(DateTime(timezone=True), nullable=True)
     last_heartbeat_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class KpiManualInput(BaseModel):
+    """Manual upload inputs for one employee+period (preview diff).
+
+    Append-only HISTORY: one row per applied upload row, written in
+    the same transaction that produces the KPI record. The import
+    preview (Zenn 2026-12-26) reads the ``is_current`` row to show
+    field-level old -> new changes; without stored inputs it could
+    only detect record existence. ``values`` is the parsed workbook
+    row exactly as applied ({header: value} -- attendance detail,
+    discipline, target actual, legacy rule columns alike), keyed
+    the same way the preview builds its incoming dict.
+
+    Writer contract: flip the previous current row to
+    ``is_current=false`` and insert the new row in ONE transaction;
+    the partial unique index guarantees at most one current row per
+    user+period. Records created before this table existed have NO
+    inputs row -- preview must treat them as unknown-old (changed,
+    old=null), never fabricate old values.
+
+    Retention mirrors KPI records: every FK is SET NULL and names
+    are snapshotted, so user/period/record/job deletion (upload
+    jobs are pruned after 30 days) never erases the input history.
+    This table is its own audit trail (who uploaded what file,
+    when, with which values); no separate audit row is needed.
+    """
+
+    __tablename__ = "kpi_manual_inputs"
+
+    __table_args__ = (
+        # At most one CURRENT inputs row per user+period.
+        Index(
+            "uq_kpi_manual_inputs_current",
+            "user_id",
+            "kpi_period_id",
+            unique=True,
+            postgresql_where=text("is_current = true AND user_id IS NOT NULL"),
+            sqlite_where=text("is_current = 1 AND user_id IS NOT NULL"),
+        ),
+        # Preview bulk load: all current inputs for one period.
+        Index(
+            "idx_kpi_manual_inputs_period_current",
+            "kpi_period_id",
+            "is_current",
+        ),
+        Index("idx_kpi_manual_inputs_job", "upload_job_id"),
+    )
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    employee_name = Column(String(255), nullable=False)
+    employee_email = Column(String(255), nullable=False, index=True)
+    kpi_period_id = Column(UUID(as_uuid=True), ForeignKey("kpi_periods.id", ondelete="SET NULL"), nullable=True, index=True)
+    period_label = Column(String(100), nullable=True)
+    kpi_record_id = Column(UUID(as_uuid=True), ForeignKey("kpi_records.id", ondelete="SET NULL"), nullable=True)
+    upload_job_id = Column(UUID(as_uuid=True), ForeignKey("kpi_upload_jobs.id", ondelete="SET NULL"), nullable=True)
+    source_filename = Column(String(255), nullable=True)
+    uploaded_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    uploaded_by_name = Column(String(255), nullable=True)
+    values = Column(JSON, nullable=False)
+    values_hash = Column(String(64), nullable=False)
+    is_current = Column(Boolean, nullable=False, default=True, server_default="true")
+    applied_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -58,10 +58,10 @@
                     </div>
                     <div class="flex flex-wrap gap-2 mt-2" id="offDayList"></div>
                 </div>
-                <button onclick="downloadTemplate()" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2 group-hover:bg-blue-600 group-hover:text-white btn-glass-download">
+                {% if user_role == "Super Admin" or not permission_map or permission_map["report.export"] %}<button onclick="downloadTemplate()" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2 group-hover:bg-blue-600 group-hover:text-white btn-glass-download">
                     <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                     Download Excel Template
-                </button>
+                </button>{% endif %}
             </div>
 
             <div class="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-sm relative overflow-hidden">
@@ -138,6 +138,7 @@
                     </div>
                 </form>
 
+                <div id="previewBox" class="w-full mt-6 hidden"></div>
                 <!-- RESULT DISPLAY CONTAINER -->
                 <div id="resultBox" class="w-full mt-6 hidden animate-fade-in-up transition-all"></div>
             </div>
@@ -260,6 +261,7 @@
 
     async function downloadTemplate() {
         const periodId = periodSelect.value;
+        if (!window.__previewHash) { await runImportPreview(periodId); return; }
         if (!periodId) {
             showToast("Select an evaluation period first.", "error");
             return;
@@ -492,11 +494,45 @@
         `;
     }
 
+
+    async function runImportPreview(periodId) {
+        const box = document.getElementById('previewBox');
+        const fd = new FormData(); fd.append('file', selectedFile); fd.append('period_id', periodId);
+        const res = await fetch('/api/v1/kpi-uploads/monthly-data/preview', {method:'POST', body: fd});
+        if (res.status === 401) { window.location.href='/auth/login'; return; }
+        const data = await res.json().catch(()=>({}));
+        box.classList.remove('hidden');
+        if (!res.ok) { box.innerHTML = '<p class="text-sm font-bold text-red-700">Preview failed. Please check the file and try again.</p>'; return; }
+        const changed = data.changed || [], fresh = data.new || [], same = data.identical || [];
+        let html = '<div class="rounded-2xl border border-slate-200 p-5"><h4 class="font-extrabold">Import Preview</h4>'
+          + '<p class="text-sm mt-2"><span class="text-emerald-700 font-bold">New</span>: ' + fresh.length + ' · Already filled: ' + same.length + ' · Changed: ' + changed.length + '</p>';
+        if (changed.length) {
+          html += '<table class="w-full text-sm mt-3"><thead><tr><th class="text-left">Employee</th><th class="text-left">Field</th><th class="text-left">Old</th><th class="text-left">New</th></tr></thead><tbody>'
+            + changed.map(c=>'<tr class="bg-amber-50"><td>'+escapeHTML(c.email||'')+'</td><td>'+escapeHTML(c.field||'')+'</td><td>'+escapeHTML(c.old==null?'Unknown':String(c.old))+'</td><td>'+escapeHTML(String(c.new==null?'':c.new))+'</td></tr>').join('')
+            + '</tbody></table>';
+        }
+        if (!changed.length && !fresh.length) {
+          html += '<p class="text-sm font-bold mt-3">Already filled — this data was already uploaded. Nothing to apply.</p>';
+        } else {
+          html += '<label class="flex gap-2 mt-4 text-sm font-bold"><input type="checkbox" id="previewChecked"> I checked the changes</label>'
+            + '<div class="flex gap-3 mt-3"><button type="button" id="previewApply" disabled class="bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-black disabled:bg-slate-300">Apply Import</button>'
+            + '<button type="button" id="previewCancel" class="px-5 py-2.5 rounded-xl text-sm font-bold border">Cancel</button></div>';
+        }
+        html += '<p class="text-xs mt-3"><span class="text-emerald-700 font-bold">■ New</span> <span class="text-amber-600 font-bold">■ Changed</span> <span class="font-bold">■ Already filled</span></p>'
+          + (data.detail_url ? '<a class="text-sm font-bold text-blue-700 underline" href="'+escapeHTML(data.detail_url)+'" target="_blank" rel="noopener">View detail (Excel)</a>' : '')
+          + '</div>'; box.innerHTML = html;
+        const chk = document.getElementById('previewChecked'), apply = document.getElementById('previewApply');
+        if (chk && apply) chk.addEventListener('change', ()=>{ apply.disabled = !chk.checked; });
+        if (apply) apply.addEventListener('click', ()=>{ window.__previewHash = data.preview_hash; form.requestSubmit(); });
+        const cancel = document.getElementById('previewCancel');
+        if (cancel) cancel.addEventListener('click', ()=>{ box.classList.add('hidden'); window.__previewHash = null; });
+    }
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!selectedFile || !periodSelect.value) return;
 
         const periodId = periodSelect.value;
+        if (!window.__previewHash) { await runImportPreview(periodId); return; }
         const originalText = uploadBtn.innerHTML;
         const resultBox = document.getElementById('resultBox');
         
@@ -507,6 +543,7 @@
         const formData = new FormData();
         formData.append('file', selectedFile);
         formData.append('period_id', periodId);
+        formData.append('preview_hash', window.__previewHash);
 
         try {
             const response = await fetch('/api/v1/kpi-uploads/monthly-data', {

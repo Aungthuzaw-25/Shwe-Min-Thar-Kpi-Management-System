@@ -89,7 +89,7 @@ describe('Employee KPI results standalone page', () => {
   it('registers the page in the web tier, Super Admin only', () => {
     expect(routes).toContain('"/superadmin/employee-kpi-results"');
     expect(routes).toContain('dashboard/employee_kpi_results.njk');
-    const routeAt = routes.indexOf('"/superadmin/employee-kpi-results"');
+    const routeAt = routes.indexOf('registerPage(app, "/superadmin/employee-kpi-results"');
     expect(routes.slice(routeAt, routeAt + 220)).toContain('roles.superAdmin');
   });
 });

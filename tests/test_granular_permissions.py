@@ -57,5 +57,7 @@ def test_defaults_reproduce_current_access():
             # (SA/Admin hold parents; HR/Dept User hold neither).
             if parent in codes:
                 assert child in codes, (role, child)
+            elif role == "HR" and child == "kpi.upload":
+                pass  # HR upload open by default (Zenn 2026-12-26)
             else:
                 assert child not in codes, (role, child)

@@ -270,3 +270,19 @@ async def invalidate_reference_for_path(path: str) -> int:
     for group in reference_groups_for_path(path):
         deleted += await invalidate_prefix(group)
     return deleted
+
+
+def scope_fingerprint(user) -> str:
+    """Cache key part that prevents cross-user/role leakage:
+    role + user id + override signature. SA/Admin/HR/department
+    viewers never share a scoped cache entry."""
+    import hashlib
+
+    role = getattr(getattr(user, "role", None), "name", "") or ""
+    overrides = sorted(
+        f"{getattr(o.permission, 'code', '')}:{o.allowed}"
+        for o in (getattr(user, "permission_overrides", None) or [])
+        if getattr(o, "permission", None)
+    )
+    raw = f"{role}:{getattr(user, 'id', '')}:{','.join(overrides)}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]

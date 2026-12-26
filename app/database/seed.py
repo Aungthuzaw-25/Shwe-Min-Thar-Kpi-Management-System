@@ -143,6 +143,9 @@ ROLE_DEFAULTS = {
         USERS_VIEW_PERMISSION, "users.create", "users.edit",
         "users.password_reset", DEPARTMENT_VIEW_PERMISSION,
         KPI_VIEW_PERMISSION, REPORT_VIEW_PERMISSION,
+        # Import/Upload open by default for HR (Zenn 2026-12-26);
+        # SA per-user override can close for a specific HR user.
+        "kpi.upload", "report.export",
     },
     DEPARTMENT_USER_ROLE: {
         USERS_VIEW_PERMISSION, "tasks.view", "tasks.create", "tasks.edit",
