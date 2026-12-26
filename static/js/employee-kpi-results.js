@@ -8,7 +8,7 @@
   const role = String(context.role || '').toUpperCase();
 
   const employeePageSize = 25;
-  const dashboardRequestTimeoutMs = 20000;
+  const dashboardRequestTimeoutMs = 45000;
   let employeeOffset = 0;
   let employeeTotal = 0;
   let activeEmployeeRequest = null;
@@ -145,7 +145,7 @@
       return await response.json();
     } catch (error) {
       if (timedOut) {
-        throw new Error('The dashboard request timed out. Check your connection and retry.');
+        throw new Error('Dashboard is taking longer than usual. Please retry in a moment.');
       }
       throw error;
     } finally {

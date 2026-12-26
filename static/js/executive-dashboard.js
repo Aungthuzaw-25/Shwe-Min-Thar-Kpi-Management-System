@@ -365,14 +365,14 @@
     const qualityDetails = document.getElementById('dataQualityDetails');
     const limitations = [
       category.reason ? `Category analytics unavailable: ${category.reason}.` : null,
-      targetData.reason ? `Target analytics unavailable: ${targetData.reason}.` : null,
+      summary.status === 'available' && targetData.reason ? 'Target comparison is not available for this period yet.' : null,
       summary.status !== 'available'
-        ? 'The selected period has no finalized KPI result set.'
+        ? 'No finished KPI results for this period yet.'
         : null
     ].filter(Boolean);
     if (qualityDetails && limitations.length) {
       qualityDetails.hidden = false;
-      qualityDetails.innerHTML = `<strong>Data limitations:</strong> ${escapeHTML(limitations.join(' '))}`;
+      qualityDetails.innerHTML = `<strong>Note:</strong> ${escapeHTML(limitations.join(' '))}`;
     } else if (qualityDetails) {
       qualityDetails.hidden = true;
       qualityDetails.textContent = '';
