@@ -24,7 +24,7 @@ const BASE_FLAG_OFF = [
   "/static/css/sidebar-submenus.css",
   "/static/css/sidebar-collapse.css",
   "/static/css/professional-ui.css",
-  "/static/css/dark-mode.css",
+  "/static/css/dark-mode.css?v=20261226",
   "/static/css/fonts.css",
   "/static/css/inter-fonts.css",
 ];
@@ -39,7 +39,7 @@ const PORTAL_FLAG_OFF = [
   "/static/css/role-themes.css",
   "/static/css/sidebar-collapse.css",
   "/static/css/professional-ui.css",
-  "/static/css/dark-mode.css",
+  "/static/css/dark-mode.css?v=20261226",
   "/static/css/inter-fonts.css",
 ];
 

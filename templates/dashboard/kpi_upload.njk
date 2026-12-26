@@ -56,7 +56,7 @@
                         <input type="date" id="offDayDate" class="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold">
                         <button type="button" id="offDayAdd" class="border border-blue-300 text-blue-700 rounded-xl px-3 py-2 text-sm font-bold">Add</button>
                     </div>
-                    <div class="flex flex-wrap gap-2 mt-2" id="offDayList"></div>
+                    <div class="flex flex-col gap-2 mt-2" id="offDayList"></div><button type="button" id="offDaySeeAll" class="hidden mt-2 text-sm font-bold text-blue-700 underline">See more</button><div id="offDayOverlay" class="hidden fixed inset-0 z-50 items-center justify-center" style="background:rgba(15,23,42,.45);backdrop-filter:blur(6px)"><div class="bg-white rounded-2xl p-5 w-[min(420px,92vw)] max-h-[85vh] overflow-auto"><h4 class="font-extrabold mb-3">Off Day</h4><div id="offDayAllList" class="flex flex-col gap-2"></div><button type="button" id="offDayClose" class="mt-4 w-full bg-blue-700 text-white rounded-xl py-2.5 text-sm font-black">Close</button></div></div>
                 </div>
                 <button onclick="downloadTemplate()" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2 group-hover:bg-blue-600 group-hover:text-white btn-glass-download">
                     <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
@@ -245,18 +245,37 @@
         }
     }
 
-    document.getElementById('offDayAdd').addEventListener('click', () => {
+    function addOffDay() {
         const input = document.getElementById('offDayDate');
         if (!input.value || document.querySelector(`.off-day-chip[data-date="${input.value}"]`)) return;
         const chip = document.createElement('button');
         chip.type = 'button';
-        chip.className = 'off-day-chip border border-slate-300 rounded-full px-3 py-1.5 text-xs sm:text-sm font-semibold';
+        chip.className = 'off-day-chip w-full text-left border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold flex justify-between';
         chip.dataset.date = input.value;
         chip.textContent = input.value + ' ✕';
-        chip.addEventListener('click', () => chip.remove());
+        chip.addEventListener('click', () => { chip.remove(); refreshOffDays(); });
         document.getElementById('offDayList').appendChild(chip);
         input.value = '';
+        refreshOffDays();
+    }
+    function refreshOffDays() {
+        const chips = Array.from(document.querySelectorAll('.off-day-chip'));
+        chips.forEach((c, i) => { c.style.display = i < 5 ? '' : 'none'; });
+        document.getElementById('offDaySeeAll').classList.toggle('hidden', chips.length <= 5);
+        document.getElementById('offDaySeeAll').textContent = 'See more (' + chips.length + ')';
+    }
+    document.getElementById('offDaySeeAll').addEventListener('click', () => {
+        const all = document.getElementById('offDayAllList'); all.innerHTML = '';
+        const table = document.createElement('table'); table.className='w-full text-sm';
+        table.innerHTML = '<thead><tr class="text-left text-slate-500"><th class="py-2">No.</th><th>Off Day</th><th>Weekday</th><th></th></tr></thead>';
+        const tb = document.createElement('tbody');
+        document.querySelectorAll('.off-day-chip').forEach((c, i) => { const tr=document.createElement('tr'); tr.className='border-t border-slate-200 font-semibold'; const wd=new Date(c.dataset.date+'T00:00:00').toLocaleDateString('en-GB',{weekday:'long'}); tr.innerHTML='<td class="py-2.5">'+(i+1)+'</td><td>'+c.dataset.date+'</td><td>'+wd+'</td>'; const td=document.createElement('td'); const b=document.createElement('button'); b.type='button'; b.textContent='✕'; b.addEventListener('click',()=>{c.remove(); refreshOffDays(); document.getElementById('offDaySeeAll').click();}); td.appendChild(b); tr.appendChild(td); tb.appendChild(tr); });
+        table.appendChild(tb); all.appendChild(table);
+        const ov = document.getElementById('offDayOverlay'); ov.classList.remove('hidden'); ov.classList.add('flex');
     });
+    document.getElementById('offDayClose').addEventListener('click', () => { const ov = document.getElementById('offDayOverlay'); ov.classList.add('hidden'); ov.classList.remove('flex'); });
+    document.getElementById('offDayAdd').addEventListener('click', addOffDay);
+    document.getElementById('offDayDate').addEventListener('change', addOffDay);
 
     async function downloadTemplate() {
         const periodId = periodSelect.value;
