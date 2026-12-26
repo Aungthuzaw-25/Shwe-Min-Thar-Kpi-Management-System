@@ -54,9 +54,9 @@
                     <div class="text-xs sm:text-sm font-bold text-slate-700 mb-2">Off Day</div>
                     <div class="flex flex-wrap gap-2 items-center">
                         <input type="date" id="offDayDate" class="border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold">
-                        <button type="button" id="offDayAdd" class="border border-blue-300 text-blue-700 rounded-xl px-3 py-2 text-sm font-bold">Add</button>
+                        <button type="button" id="offDayAdd" class="border border-blue-300 text-blue-700 rounded-xl px-3 py-2 text-sm font-bold">Add</button><button type="button" id="offDayCalOpen" class="bg-blue-700 text-white rounded-xl px-3 py-2 text-sm font-bold">📅 Select dates</button>
                     </div>
-                    <div class="flex flex-col gap-2 mt-2" id="offDayList"></div><button type="button" id="offDaySeeAll" class="hidden mt-2 text-sm font-bold text-blue-700 underline">See more</button><div id="offDayOverlay" class="hidden fixed inset-0 z-50 items-center justify-center" style="background:rgba(15,23,42,.45);backdrop-filter:blur(6px)"><div class="bg-white rounded-2xl p-5 w-[min(420px,92vw)] max-h-[85vh] overflow-auto"><h4 class="font-extrabold mb-3">Off Day</h4><div id="offDayAllList" class="flex flex-col gap-2"></div><button type="button" id="offDayClose" class="mt-4 w-full bg-blue-700 text-white rounded-xl py-2.5 text-sm font-black">Close</button></div></div>
+                    <div class="flex flex-col gap-2 mt-2" id="offDayList"></div><div id="offDayCalOverlay" class="hidden fixed inset-0 z-50 items-center justify-center" style="background:rgba(15,23,42,.45);backdrop-filter:blur(6px)"><div class="bg-white rounded-2xl p-5 w-[min(420px,94vw)]"><div class="flex items-center justify-between mb-3"><button type="button" id="offDayCalPrev" class="px-3 py-1.5 border rounded-lg font-bold">‹</button><h4 id="offDayCalTitle" class="font-extrabold"></h4><button type="button" id="offDayCalNext" class="px-3 py-1.5 border rounded-lg font-bold">›</button></div><div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-500 mb-1"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div id="offDayCalGrid" class="grid grid-cols-7 gap-1"></div><button type="button" id="offDayCalDone" class="mt-4 w-full bg-blue-700 text-white rounded-xl py-2.5 text-sm font-black">Done</button></div></div><button type="button" id="offDaySeeAll" class="hidden mt-2 text-sm font-bold text-blue-700 underline">See more</button><div id="offDayOverlay" class="hidden fixed inset-0 z-50 items-center justify-center" style="background:rgba(15,23,42,.45);backdrop-filter:blur(6px)"><div class="bg-white rounded-2xl p-5 w-[min(420px,92vw)] max-h-[85vh] overflow-auto"><h4 class="font-extrabold mb-3">Off Day</h4><div id="offDayAllList" class="flex flex-col gap-2"></div><button type="button" id="offDayClose" class="mt-4 w-full bg-blue-700 text-white rounded-xl py-2.5 text-sm font-black">Close</button></div></div>
                 </div>
                 {% if user_role == "Super Admin" or not permission_map or permission_map["report.export"] %}<button onclick="downloadTemplate()" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2 group-hover:bg-blue-600 group-hover:text-white btn-glass-download">
                     <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
@@ -277,6 +277,33 @@
     document.getElementById('offDayClose').addEventListener('click', () => { const ov = document.getElementById('offDayOverlay'); ov.classList.add('hidden'); ov.classList.remove('flex'); });
     document.getElementById('offDayAdd').addEventListener('click', addOffDay);
     document.getElementById('offDayDate').addEventListener('change', addOffDay);
+
+    let calCursor = new Date(); calCursor.setDate(1);
+    function renderCal() {
+        const y = calCursor.getFullYear(), m = calCursor.getMonth();
+        document.getElementById('offDayCalTitle').textContent = calCursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+        const grid = document.getElementById('offDayCalGrid'); grid.innerHTML = '';
+        const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+        for (let i = 0; i < first; i++) grid.appendChild(document.createElement('span'));
+        for (let d = 1; d <= days; d++) {
+            const iso = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+            const b = document.createElement('button'); b.type = 'button'; b.textContent = d; b.dataset.date = iso;
+            const sel = !!document.querySelector(`.off-day-chip[data-date="${iso}"]`);
+            b.className = 'off-day-cal-day rounded-lg py-2 text-sm font-bold ' + (sel ? 'bg-blue-700 text-white' : 'hover:bg-blue-50');
+            b.setAttribute('aria-pressed', sel ? 'true' : 'false');
+            b.addEventListener('click', () => {
+                const existing = document.querySelector(`.off-day-chip[data-date="${iso}"]`);
+                if (existing) { existing.remove(); refreshOffDays(); }
+                else { const inp = document.getElementById('offDayDate'); inp.value = iso; addOffDay(); }
+                renderCal();
+            });
+            grid.appendChild(b);
+        }
+    }
+    document.getElementById('offDayCalOpen').addEventListener('click', () => { renderCal(); const ov = document.getElementById('offDayCalOverlay'); ov.classList.remove('hidden'); ov.classList.add('flex'); });
+    document.getElementById('offDayCalDone').addEventListener('click', () => { const ov = document.getElementById('offDayCalOverlay'); ov.classList.add('hidden'); ov.classList.remove('flex'); });
+    document.getElementById('offDayCalPrev').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() - 1); renderCal(); });
+    document.getElementById('offDayCalNext').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() + 1); renderCal(); });
 
     async function downloadTemplate() {
         const periodId = periodSelect.value;
