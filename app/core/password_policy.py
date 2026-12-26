@@ -42,7 +42,7 @@ async def get_password_policy(db):
     except (TypeError, ValueError):
         minimum_length = DEFAULT_PASSWORD_POLICY["minimum_password_length"]
     return {
-        "minimum_length": max(8, minimum_length),
+        "minimum_length": minimum_length,
         "require_complexity": complexity is not False,
     }
 
