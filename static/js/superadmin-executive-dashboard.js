@@ -25,7 +25,7 @@
   const errorPanel = document.getElementById('dashboardError');
   const updated = document.getElementById('dashboardUpdated');
   const dataQualityBadge = document.getElementById('dataQualityBadge');
-  const dashboardRequestTimeoutMs = 20000;
+  const dashboardRequestTimeoutMs = 45000;
   let trendChart = null;
   let requestSequence = 0;
   let activeRequest = null;
@@ -78,7 +78,7 @@
       return await response.json();
     } catch (error) {
       if (timedOut) {
-        throw new Error('The dashboard request timed out. Check your connection and retry.');
+        throw new Error('Dashboard is taking longer than usual. Please retry in a moment.');
       }
       throw error;
     } finally {
@@ -978,14 +978,14 @@
     dataQualityBadge.textContent = `KPI data: ${qualityStatus}`;
     const qualityDetails = document.getElementById('dataQualityDetails');
     const limitations = [
-      targetData.reason ? `Target analytics unavailable: ${targetData.reason}` : null,
+      summary.status === 'available' && targetData.reason ? 'Target comparison is not available for this period yet.' : null,
       summary.status !== 'available'
-        ? 'The selected date range has no finalized KPI results.'
+        ? 'No finished KPI results for this period yet.'
         : null
     ].filter(Boolean).map(trimTrailingPeriods);
     if (qualityDetails && limitations.length) {
       qualityDetails.hidden = false;
-      qualityDetails.innerHTML = `<strong>Data limitations:</strong> ${escapeHTML(limitations.join('. ') + '.')}`;
+      qualityDetails.innerHTML = `<strong>Note:</strong> ${escapeHTML(limitations.join('. ') + '.')}`;
     } else if (qualityDetails) {
       qualityDetails.hidden = true;
       qualityDetails.textContent = '';
