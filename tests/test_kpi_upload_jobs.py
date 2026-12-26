@@ -345,7 +345,7 @@ def _workbook_bytes(content, edit):
 
 def _fill_metrics(worksheet, values):
     for row_index, metric in enumerate(values, start=2):
-        worksheet.cell(row_index, 6, metric)
+        worksheet.cell(row_index, 8, metric)
 
 
 async def _upload(client, content, period_id, filename="KPI_Master_Template.xlsx", headers=None):

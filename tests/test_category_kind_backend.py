@@ -33,8 +33,9 @@ def test_fixed_columns_for_kind_formula():
         {"name": "အချိန်မှီမတင်ပြခြင်း", "kind": "TIMELINESS", "deductions": []},
     ])
     headers = metric_headers_for_formula(formula)
+    # Attendance detail per deduction rule (Zenn 2026-12-26).
     assert {h.label for h in headers} == {
-        "Attendance", "Discipline / Compliance", "Target Actual",
+        "Absent Days", "Violations", "Target Actual",
     }
     assert {h.key for h in headers} == {"absent days", "violations", "sales"}
 

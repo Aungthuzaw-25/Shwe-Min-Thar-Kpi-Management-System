@@ -355,7 +355,8 @@ def _validate_headers(
             header_indexes[key] = index
 
     expected_keys = {normalize_header(header) for header in contract.headers}
-    missing_keys = expected_keys - header_indexes.keys()
+    optional_keys = {normalize_header("Date"), normalize_header("Off Day"), normalize_header("Level")}
+    missing_keys = expected_keys - header_indexes.keys() - optional_keys
     unknown_keys = header_indexes.keys() - expected_keys
     canonical_labels = {
         normalize_header(header): header for header in contract.headers
@@ -691,9 +692,10 @@ async def _build_period_upload_rows(
         return [], errors
 
     metadata_indexes = {
-        key: header_indexes[normalize_header(header)]
+        key: header_indexes[key]
         for header in EMPLOYEE_HEADERS
         for key in (normalize_header(header),)
+        if key in header_indexes
     }
     metric_by_key = {
         field.key: field for field in contract.metric_headers
@@ -850,7 +852,7 @@ def _visible_department_name(
 
 
 def _user_metadata(
-    user: User, department_ids: set[str] | None, employment=None
+    user: User, department_ids: set[str] | None, employment=None, period=None, off_day: str = ""
 ) -> dict[str, str]:
     memberships = [
         membership
@@ -867,6 +869,13 @@ def _user_metadata(
         "Department": _visible_department_name(user, department_ids) or "N/A",
         "Position": (user.position.name if user.position else "N/A").upper(),
         "Level": memberships[0].user_level if memberships else "N/A",
+        "Date": (
+            _single_month_label(period)
+            or as_application_time(period.start_date).strftime("%Y-%m")
+            if period is not None
+            else ""
+        ),
+        "Off Day": off_day,
     }
     # KPI timing rule: the template row describes the employee as of
     # the period start (the state their formula resolved from), so a
@@ -935,10 +944,13 @@ async def get_import_periods(
 async def export_kpi_template(
     request: Request,
     period_id: UUID = Query(...),
+    off_days: str = Query(""),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     enforce_permission(current_user, "report.export")
+    import re as _re
+    off_day_text = ", ".join(sorted({x.strip() for x in off_days.split(",") if _re.fullmatch(r"\d{4}-\d{2}-\d{2}", x.strip())}))
     try:
         period = _assert_importable_period(
             await db.get(KPIPeriod, period_id),
@@ -1016,7 +1028,7 @@ async def export_kpi_template(
             if user.id not in formulas_by_user:
                 continue
             metadata = _user_metadata(
-                user, department_ids, employment_by_user.get(user.id)
+                user, department_ids, employment_by_user.get(user.id), period, off_day_text
             )
             worksheet.append(
                 [safe_spreadsheet_value(metadata.get(header, None)) if header in EMPLOYEE_HEADERS else None
@@ -1031,7 +1043,7 @@ async def export_kpi_template(
             warnings_sheet.append(["Employees not included in this template"])
             warnings_sheet.append([*EMPLOYEE_HEADERS, "Reason"])
             for user in skipped_users:
-                metadata = _user_metadata(user, department_ids)
+                metadata = _user_metadata(user, department_ids, off_day=off_day_text)
                 warnings_sheet.append(
                     [
                         safe_spreadsheet_value(metadata.get(header, None))

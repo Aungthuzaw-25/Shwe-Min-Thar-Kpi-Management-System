@@ -517,8 +517,11 @@ def test_template_reports_skipped_employee(tmp_path):
         assert response.headers["x-skipped-employees-count"] == "1"
         workbook = load_workbook(io.BytesIO(response.content))
         assert workbook.sheetnames == ["KPI_Data", "Warnings", "How to fill"]
+        # Date is column 1 now; Email located by header name.
+        _headers = [c.value for c in workbook["KPI_Data"][1]]
+        _email_idx = _headers.index("Email")
         data_emails = [
-            row[0].value for row in workbook["KPI_Data"].iter_rows(min_row=2)
+            row[_email_idx].value for row in workbook["KPI_Data"].iter_rows(min_row=2)
         ]
         assert sorted(data_emails) == ["emp1@example.test", "emp2@example.test"]
         warnings = workbook["Warnings"]
@@ -526,7 +529,7 @@ def test_template_reports_skipped_employee(tmp_path):
             [cell.value for cell in row] for row in warnings.iter_rows(min_row=3)
         ]
         assert len(warning_rows) == 1
-        assert warning_rows[0][0] == "noformula@example.test"
+        assert "noformula@example.test" in warning_rows[0]
         assert "No applicable KPI formula" in warning_rows[0][-1]
 
         # Round-trip: filling the template (Warnings sheet present)
