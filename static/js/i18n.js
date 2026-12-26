@@ -1151,7 +1151,7 @@
 
   function injectToggle() {
     if (document.querySelector("[data-lang-toggle]")) return;
-    var host = document.querySelector(".app-topbar") || document.body;
+    var host = document.querySelector(".app-topbar__actions") || document.querySelector(".app-topbar") || document.body;
     var btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.langToggle = "1";
@@ -1198,7 +1198,7 @@
   }
   function injectModeToggle() {
     if (document.querySelector("[data-mode-toggle]")) return;
-    var host = document.querySelector(".app-topbar") || document.body;
+    var host = document.querySelector(".app-topbar__actions") || document.querySelector(".app-topbar") || document.body;
     var btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.modeToggle = "1";
