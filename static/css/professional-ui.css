@@ -723,3 +723,24 @@ body.app-shell .app-topbar p,
 body.app-shell .app-topbar span {
     font-weight: 700;
 }
+
+/* Mode/language toggles always visible in topbar (Zenn, 2026-12-26) */
+.app-topbar .lang-toggle-btn {
+    flex: none !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+.mode-toggle-btn { font-size: 12px; }
+.mode-toggle-btn .mode-toggle-light,
+.mode-toggle-btn .mode-toggle-dark { width: 54px; }
+@media (max-width: 900px) {
+    .lang-toggle-btn { font-size: 11px; margin-left: 4px; }
+    .lang-toggle-btn .lang-toggle-en,
+    .lang-toggle-btn .lang-toggle-my,
+    .mode-toggle-btn .mode-toggle-light,
+    .mode-toggle-btn .mode-toggle-dark { width: 44px; padding: 5px 0; }
+}
+@media (max-width: 900px) {
+    body.app-shell .app-topbar { flex-wrap: wrap; height: auto; row-gap: 6px; padding-bottom: 8px; }
+    body.app-shell .app-topbar__actions { flex-wrap: wrap; justify-content: flex-end; }
+}

@@ -159,3 +159,16 @@ html[data-mode="dark"] body.app-shell main .text-gray-900,
 html[data-mode="dark"] body.app-shell main .text-gray-800 {
     color: #f8fafc !important;
 }
+
+/* Dark actually changes whole page (Zenn, 2026-12-26) */
+html[data-mode="dark"] body.app-shell,
+html[data-mode="dark"] body.app-shell main {
+    background-color: #0b1220 !important;
+    background-image: none !important;
+    color: #f8fafc !important;
+}
+.app-topbar .lang-toggle-btn { background: #0a1931 !important; color: #ffffff !important; }
+html[data-mode="dark"] body.app-shell main button {
+    background-color: #1e3a5f !important;
+    color: #ffffff !important;
+}
