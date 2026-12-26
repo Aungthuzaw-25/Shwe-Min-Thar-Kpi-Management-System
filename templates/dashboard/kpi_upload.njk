@@ -521,7 +521,7 @@
         if (res.status === 401) { window.location.href='/auth/login'; return; }
         const data = await res.json().catch(()=>({}));
         box.classList.remove('hidden');
-        if (!res.ok) { box.innerHTML = '<p class="text-sm font-bold text-red-700">Preview failed. Please check the file and try again.</p>'; return; }
+        if (!res.ok) { const reason = (data && (data.detail || data.message)) ? String(data.detail || data.message) : 'Please check the file and try again.'; box.innerHTML = '<p class="text-sm font-bold text-red-700">Preview failed: ' + escapeHTML(reason) + '</p>'; return; }
         const changed = data.changed || [], fresh = data.new || [], same = data.identical || [];
         let html = '<div class="rounded-2xl border border-slate-200 p-5"><h4 class="font-extrabold">Import Preview</h4>'
           + '<p class="text-sm mt-2"><span class="text-emerald-700 font-bold">New</span>: ' + fresh.length + ' · Already filled: ' + same.length + ' · Changed: ' + changed.length + '</p>';
