@@ -124,7 +124,7 @@ async def get_all_action_plans(
     # the department scoping below is the real gate now.
     enforce_permission(current_user, "kpi.view")
     stmt = select(ActionPlan).where(ActionPlan.is_deleted.is_(False))
-    if current_user.role.name not in {"Super Admin", "HR"}:
+    if current_user.role.name not in {"Super Admin", "Admin", "HR"}:
         stmt = stmt.where(ActionPlan.user_id.in_(
             select(UserDepartment.user_id).where(
                 UserDepartment.department_id.in_(

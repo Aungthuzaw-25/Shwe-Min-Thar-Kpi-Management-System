@@ -18,7 +18,7 @@ from app.modules.departments.models import Department, UserDepartment
 from app.modules.users.models import Role, User, UserPermissionOverride
 
 SUPER_ADMIN_ROLE = "Super Admin"
-GLOBAL_SCOPE_ROLES = {"Super Admin", "HR"}
+GLOBAL_SCOPE_ROLES = {"Super Admin", "Admin", "HR"}
 LEVEL_RESTRICTED_TASK_PERMISSIONS = {"tasks.approve", "tasks.reject", "tasks.return"}
 # Granular split (2026-12-17): coarse parent codes split into child
 # codes. A child check also honors the parent grant/override, so

@@ -958,6 +958,12 @@ async def export_kpi_template(
         )
         department_ids = await get_authorized_department_ids(db, current_user)
         users = await _scoped_users_for_period(db, department_ids, period)
+        # Super Admin hidden from non-SA template rows (Zenn).
+        if getattr(current_user.role, "name", "") != "Super Admin":
+            users = [
+                u for u in users
+                if getattr(getattr(u, "role", None), "name", "") != "Super Admin"
+            ]
         if not users:
             raise UploadValidationError(
                 "No active employees are in scope for this period, so the template would list nobody. "

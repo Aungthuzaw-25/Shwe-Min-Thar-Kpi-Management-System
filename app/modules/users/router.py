@@ -938,6 +938,13 @@ async def get_user_profile(user_id: UUID, db: AsyncSession = Depends(get_db), cu
     await enforce_user_scope(db, current_user, user_id)
     user = await user_repo.get_user_by_id(db, user_id)
     if not user: raise HTTPException(status_code=404, detail=ERR_USER_NOT_FOUND)
+    # Super Admin accounts hidden from non-SA (Zenn 2026-12-26).
+    if (
+        getattr(user.role, "name", "") == SUPER_ADMIN_ROLE_NAME
+        and current_user.role.name != SUPER_ADMIN_ROLE_NAME
+        and user.id != current_user.id
+    ):
+        raise HTTPException(status_code=404, detail=ERR_USER_NOT_FOUND)
 
     presence_map = await presence_for_users(db, [user.id])
     return serialize_user_obj(user, presence_map.get(user.id))

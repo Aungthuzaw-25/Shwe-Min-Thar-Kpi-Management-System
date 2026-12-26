@@ -227,10 +227,10 @@ async def test_task_authorization_ignores_soft_deleted_department_memberships():
             return _Result([department_id])
 
     db = Session()
+    # Admin global scope (Zenn 2026-12-26) sees the task; a
+    # department user with only soft-deleted membership does not.
     admin = _user("Admin", admin_id)
-    with pytest.raises(HTTPException) as denied:
-        await tasks_router._authorized_task(db, task.id, admin)
-    assert denied.value.status_code == 404
+    assert await tasks_router._authorized_task(db, task.id, admin) is task
 
 
 def test_first_login_redirect_does_not_depend_on_stored_user_role_or_unsafe_csp():

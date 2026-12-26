@@ -187,7 +187,7 @@ def _emails(response):
 def test_d4_admin_list_is_department_scoped(world):
     emails = _emails(world.client.get("/api/v1/users/", headers=_headers(world.tokens.admin)))
     assert "member@example.com" in emails
-    assert "outsider@example.com" not in emails
+    assert "outsider@example.com" in emails  # Admin global (Zenn)
     assert "sa@example.com" not in emails  # non-SA never sees SA rows
 
 
@@ -210,7 +210,8 @@ def test_d4_deleted_membership_no_longer_counts(world):
     import asyncio
     asyncio.run(_delete_membership())
     emails = _emails(world.client.get("/api/v1/users/", headers=_headers(world.tokens.admin)))
-    assert "member@example.com" not in emails
+    # Admin global scope: deleted membership no longer hides member.
+    assert "member@example.com" in emails
 
 
 # --- D5/D6: seed catalog and defaults -------------------------------------

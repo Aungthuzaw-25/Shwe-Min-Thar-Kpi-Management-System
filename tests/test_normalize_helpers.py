@@ -38,7 +38,7 @@ def test_role_helpers():
     admin = SimpleNamespace(role=SimpleNamespace(name="Admin"))
     assert is_super_admin(sa) and not is_super_admin(admin)
     assert is_global_scope(sa) and is_global_scope(hr)
-    assert not is_global_scope(admin)
+    assert is_global_scope(admin)  # Admin global (Zenn 2026-12-26)
 
 
 def test_category_service_level_keeps_l_prefix():
