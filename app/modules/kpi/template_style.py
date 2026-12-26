@@ -33,6 +33,7 @@ HOW_TO_FILL_LINES = (
     "2. Targets — enter the ACTUAL achieved value in TARGET columns.",
     "   The target itself is stored in the system — never type it here.",
     "3. Discipline — enter deduction counts in the rule columns.",
+    "Level comes from the system — editing it in Excel does not change the score.",
     "Do not change the headers (row 1 of the KPI_Data sheet) or the sheet name.",
     "Download alone does nothing — re-upload the filled file with Upload & Calculate to calculate.",
 )

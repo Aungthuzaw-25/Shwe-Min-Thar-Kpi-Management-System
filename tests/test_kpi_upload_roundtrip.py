@@ -295,11 +295,13 @@ def test_official_template_round_trip_calculates_period_records(tmp_path):
                 worksheet = workbook["KPI_Data"]
                 headers = [cell.value for cell in worksheet[1]]
                 assert headers == [
+                    "Date",
                     "Email",
                     "Employee Name",
                     "Department",
                     "Position",
                     "Level",
+                    "Off Day",
                     "Late Arrival",
                 ]
                 assert worksheet.max_row == len(employees) + 1
@@ -310,16 +312,16 @@ def test_official_template_round_trip_calculates_period_records(tmp_path):
                     not dimension.hidden
                     for dimension in worksheet.column_dimensions.values()
                 )
-                worksheet.cell(1, 1, " email ")
-                worksheet.cell(1, 6, " late   ARRIVAL ")
+                worksheet.cell(1, 2, " email ")
+                worksheet.cell(1, 8, " late   ARRIVAL ")
                 for row_index, metric in enumerate((1.25, "2"), start=2):
-                    worksheet.cell(row_index, 6, metric)
+                    worksheet.cell(row_index, 8, metric)
                 round_trip_path = tmp_path / "KPI_Master_Template_generated.xlsx"
                 workbook.save(round_trip_path)
                 workbook.close()
 
                 reopened = load_workbook(round_trip_path, data_only=False)
-                assert [reopened["KPI_Data"].cell(row, 6).value for row in (2, 3)] == [
+                assert [reopened["KPI_Data"].cell(row, 8).value for row in (2, 3)] == [
                     1.25,
                     "2",
                 ]
@@ -388,11 +390,13 @@ def test_restyled_template_uploads_without_header_changes(tmp_path):
                 worksheet = workbook["KPI_Data"]
                 assert worksheet.title == "KPI_Data"
                 assert [cell.value for cell in worksheet[1]] == [
+                    "Date",
                     "Email",
                     "Employee Name",
                     "Department",
                     "Position",
                     "Level",
+                    "Off Day",
                     "Late Arrival",
                 ]
                 # The professional format rides along, unedited.
@@ -411,7 +415,7 @@ def test_restyled_template_uploads_without_header_changes(tmp_path):
                 assert "Download alone does nothing" in how_to_text
                 # Fill only the metric cells, headers untouched.
                 for row_index, metric in enumerate((1.25, "2"), start=2):
-                    worksheet.cell(row_index, 6, metric)
+                    worksheet.cell(row_index, 8, metric)
                 output = io.BytesIO()
                 workbook.save(output)
                 workbook.close()
@@ -698,38 +702,38 @@ def test_invalid_workbooks_return_controlled_validation_and_write_nothing(
 
                 def edit(workbook, sheet):
                     if case == "missing_column":
-                        sheet.delete_cols(6)
+                        sheet.delete_cols(8)
                     elif case == "unknown_column":
-                        sheet.cell(1, 6, "Not A KPI Rule")
+                        sheet.cell(1, 8, "Not A KPI Rule")
                     elif case == "duplicate_header":
-                        sheet.cell(1, 6, " email ")
+                        sheet.cell(1, 8, " email ")
                     elif case == "blank_email":
-                        sheet.cell(2, 1, " ")
+                        sheet.cell(2, 2, " ")
                     elif case == "blank_metric":
-                        sheet.cell(2, 6, None)
+                        sheet.cell(2, 8, None)
                     elif case == "whitespace_metric":
-                        sheet.cell(2, 6, "   ")
+                        sheet.cell(2, 8, "   ")
                     elif case == "unknown_employee":
-                        sheet.cell(2, 1, "unknown@example.test")
+                        sheet.cell(2, 2, "unknown@example.test")
                     elif case == "duplicate_employee":
                         sheet.append([cell.value for cell in sheet[2]])
                     elif case == "invalid_number":
-                        sheet.cell(2, 6, "abc")
+                        sheet.cell(2, 8, "abc")
                     elif case == "nan":
-                        sheet.cell(2, 6, "NaN")
+                        sheet.cell(2, 8, "NaN")
                     elif case == "infinity":
-                        sheet.cell(2, 6, "Infinity")
+                        sheet.cell(2, 8, "Infinity")
                     elif case == "formula":
-                        sheet.cell(2, 6, "=1+1")
+                        sheet.cell(2, 8, "=1+1")
                     elif case == "empty_workbook":
                         sheet.delete_rows(1, sheet.max_row)
                     elif case == "header_only":
                         sheet.delete_rows(2, sheet.max_row)
                     elif case == "rule_header_mismatch":
-                        sheet.cell(1, 6, "Unrelated Rule")
+                        sheet.cell(1, 8, "Unrelated Rule")
                     elif case == "mixed_valid_invalid_rows":
-                        sheet.cell(2, 6, 1)
-                        sheet.cell(3, 6, "invalid")
+                        sheet.cell(2, 8, 1)
+                        sheet.cell(3, 8, "invalid")
 
                 if case in {"corrupted_xlsx", "unsupported_extension"}:
                     if case == "corrupted_xlsx":
@@ -849,8 +853,8 @@ def test_calculation_failure_rolls_back_prior_rows(tmp_path, monkeypatch):
                 valid = _workbook_bytes(
                     official,
                     lambda _workbook, sheet: (
-                        sheet.cell(2, 6, 1),
-                        sheet.cell(3, 6, 2),
+                        sheet.cell(2, 8, 1),
+                        sheet.cell(3, 8, 2),
                     ),
                 )
                 response = await _upload(client, valid, period.id)

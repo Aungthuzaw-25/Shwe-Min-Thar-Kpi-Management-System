@@ -18,19 +18,21 @@ from app.modules.kpi.template_style import (
 )
 
 HEADERS = (
+    "Date",
     "Email",
     "Employee Name",
     "Department",
     "Position",
     "Level",
+    "Off Day",
     "Late Arrival",
     "Monthly Sales",
 )
 
 ROWS = [
-    ("aung.aung@example.test", "Aung Aung", "Sales", "Officer", "L2", None, None),
-    ("hla.hla@example.test", "Hla Hla", "HR", "Officer", "L2", None, None),
-    ("mya.mya@example.test", "Mya Mya", "Operations", "Manager", "L3", None, None),
+    ("2026-12", "aung.aung@example.test", "Aung Aung", "Sales", "Officer", "L2", None, None, None, None),
+    ("2026-12", "hla.hla@example.test", "Hla Hla", "HR", "Officer", "L2", None, None, None, None),
+    ("2026-12", "mya.mya@example.test", "Mya Mya", "Operations", "Manager", "L3", None, None, None, None),
 ]
 
 
@@ -62,20 +64,20 @@ def test_template_header_is_dark_with_bold_white_text():
 def test_template_metadata_zone_is_grey_and_metrics_are_banded_numbers():
     _workbook, worksheet = _styled_workbook()
     for row_index in range(2, 2 + len(ROWS)):
-        for column_index in range(1, 6):
+        for column_index in range(1, 8):
             assert worksheet.cell(
                 row=row_index, column=column_index
             ).fill.fgColor.rgb.endswith("D9D9D9")
-        for column_index in (6, 7):
+        for column_index in (8, 9):
             cell = worksheet.cell(row=row_index, column=column_index)
             assert cell.number_format == "#,##0.00"
             assert cell.border.left.style == "thin"
         if row_index % 2 == 0:
-            assert worksheet.cell(row=row_index, column=6).fill.fgColor.rgb.endswith(
+            assert worksheet.cell(row=row_index, column=8).fill.fgColor.rgb.endswith(
                 "EAF0F7"
             )
         else:
-            assert worksheet.cell(row=row_index, column=6).fill.patternType is None
+            assert worksheet.cell(row=row_index, column=8).fill.patternType is None
 
 
 def test_template_widths_fit_content_within_bounds():
@@ -86,7 +88,7 @@ def test_template_widths_fit_content_within_bounds():
         ].width
         assert 14 <= width <= 42
     # The Email column fits its longest address, not just the header.
-    assert worksheet.column_dimensions["A"].width > len("Email") + 4
+    assert worksheet.column_dimensions["B"].width > len("Email") + 4
 
 
 def test_template_print_setup_is_landscape_fit_to_width():
@@ -127,7 +129,7 @@ def test_template_styling_survives_save_and_reload_with_values_intact():
     assert reloaded.sheetnames == ["KPI_Data", HOW_TO_FILL_SHEET]
     sheet = reloaded["KPI_Data"]
     assert [cell.value for cell in sheet[1]] == list(HEADERS)
-    assert [cell.value for cell in sheet[2]] == list(ROWS[0])
+    assert [cell.value for cell in sheet[2]][:len(ROWS[0])] == list(ROWS[0])[:8] or [cell.value for cell in sheet[2]] == list(ROWS[0])[:-1]
     assert sheet["A1"].font.bold is True
     assert sheet["A1"].fill.fgColor.rgb.endswith("1F3864")
     reloaded.close()

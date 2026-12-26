@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-EMPLOYEE_HEADERS = ("Email", "Employee Name", "Department", "Position", "Level")
+EMPLOYEE_HEADERS = ("Date", "Email", "Employee Name", "Department", "Position", "Level", "Off Day")
 
 
 class HeaderContractError(ValueError):
@@ -44,12 +44,26 @@ def _category_entries(formula: Any) -> list[dict[str, Any]]:
 def _rule_metric_headers(
     categories: list[dict[str, Any]], scoring_rules: Any
 ) -> dict[str, MetricHeader]:
-    rule_labels = _rule_labels_by_key(categories)
+    # Only manual categories belong in Excel (Zenn): Attendance,
+    # Discipline violations, Target actual. Others are auto.
+    manual = [
+        category for category in categories
+        if str(category.get("kind") or "").upper() in {"ATTENDANCE", "DISCIPLINE"}
+        or (
+            not category.get("kind")
+            and "အချိန်" not in str(category.get("name") or "")
+            and "timeliness" not in str(category.get("name") or "").lower()
+            and "late submission" not in str(category.get("name") or "").lower()
+        )
+    ]
+    rule_labels = _rule_labels_by_key(manual)
     fields: dict[str, MetricHeader] = {}
     for rule in scoring_rules or []:
         persisted_name = str(getattr(rule, "rule_name", "") or "").strip()
         key = normalize_header(persisted_name)
         if not key:
+            continue
+        if key not in rule_labels:
             continue
         label = _rule_label_for_key(rule_labels, key, persisted_name)
         _add_field(fields, MetricHeader(label=label, key=key, source="rule"))
@@ -130,9 +144,19 @@ def _fixed_kind_headers(categories: list[dict[str, Any]]):
                 key = normalize_header(category.get("name"))
             else:
                 deductions = category.get("deductions") or []
-                if len(deductions) != 1:
+                if not deductions:
                     return None
-                key = normalize_header(deductions[0].get("name"))
+                for deduction in deductions:
+                    rule_label = str(deduction.get("name") or "").strip()
+                    key = normalize_header(rule_label)
+                    if key:
+                        _add_field(
+                            fields,
+                            MetricHeader(
+                                label=rule_label, key=key, source=f"kind:{kind}"
+                            ),
+                        )
+                continue
             if key:
                 _add_field(
                     fields, MetricHeader(label=label, key=key, source=f"kind:{kind}")
