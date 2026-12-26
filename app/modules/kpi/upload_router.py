@@ -969,9 +969,21 @@ async def export_kpi_template(
                     "No KPI formula applies to this period yet. Link a formula to this period "
                     "(open the formula and link this period), then download the template again."
                 )
+            # Exact diagnosis, no guessing: name each employee's
+            # targeting state so the mismatch is visible in the toast.
+            details = []
+            for user in users[:5]:
+                emp = employment_by_user.get(user.id)
+                details.append(
+                    f"{user.email}: dept={getattr(emp, 'department_name', None) or getattr(emp, 'department_id', None)} "
+                    f"level={getattr(emp, 'user_level', None)} "
+                    f"position={getattr(emp, 'position_name', None)} "
+                    f"region={getattr(user, 'region_town', None)}"
+                )
             raise UploadValidationError(
-                "Formulas apply to this period, but none of them match the employees in scope. "
-                "Check the formulas' department, level and position targeting."
+                "Formulas apply to this period, but none match: "
+                + "; ".join(details)
+                + ". Check formula department/level/position/region against these."
             )
         try:
             contract = build_header_contract(list(formulas_by_user.values()))

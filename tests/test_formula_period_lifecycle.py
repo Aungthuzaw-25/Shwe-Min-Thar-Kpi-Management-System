@@ -258,7 +258,7 @@ def test_error_split_formula_matches_nobody(world):
     world.session.commit()
     response = _download(world, world.oct)
     assert response.status_code == 400
-    assert "none of them match the employees in scope" in str(response.json()["detail"])
+    assert "none match:" in str(response.json()["detail"])
 
 
 # ----------------------------------------------------------------------
