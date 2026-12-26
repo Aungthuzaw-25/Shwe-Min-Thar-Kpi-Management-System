@@ -8,7 +8,7 @@ behavior is unchanged (matrix-tested).
 import re
 
 SUPER_ADMIN_ROLE = "Super Admin"
-GLOBAL_SCOPE_ROLES = {"Super Admin", "HR"}
+GLOBAL_SCOPE_ROLES = {"Super Admin", "Admin", "HR"}
 
 
 def normalize_level(value) -> str | None:

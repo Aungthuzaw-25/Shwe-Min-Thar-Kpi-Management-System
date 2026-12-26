@@ -63,9 +63,8 @@ async def test_department_scope_denies_admin_outside_delegation_and_keeps_super_
     session = _Session([department_a])
 
     await enforce_department_scope(session, admin, department_a)
-    with pytest.raises(HTTPException) as denied:
-        await enforce_department_scope(session, admin, department_b)
-    assert denied.value.status_code == 403
+    # Admin global scope (Zenn 2026-12-26): other department allowed.
+    await enforce_department_scope(session, admin, department_b)
 
     # Global access must not depend on a department membership query.
     await enforce_department_scope(None, _user("Super Admin"), department_b)

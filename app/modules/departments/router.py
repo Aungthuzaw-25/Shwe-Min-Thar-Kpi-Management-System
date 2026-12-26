@@ -117,7 +117,7 @@ async def get_departments(
             detail="sort must be member_count_desc or member_count_asc.",
         )
     scope_user_id = None
-    if not current_user.role or current_user.role.name not in {"Super Admin", "HR"}:
+    if not current_user.role or current_user.role.name not in {"Super Admin", "Admin", "HR"}:
         scope_user_id = current_user.id
     # Cached 60s per viewer + filters (same TTL as the dashboard
     # summaries). The list is one round trip on a remote database, and

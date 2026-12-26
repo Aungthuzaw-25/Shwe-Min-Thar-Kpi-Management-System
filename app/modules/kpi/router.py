@@ -1170,7 +1170,7 @@ async def get_system_audit_logs(
         result = await db.execute(stmt)
         rows = result.all()
 
-        return [_serialize_audit_log(log, admin) for log, admin in rows]
+        return [_serialize_audit_log(log, admin, current_user) for log, admin in rows]
     except Exception as e:
         logger.exception(f"Error fetching audit logs: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to retrieve audit logs.")
@@ -1196,8 +1196,17 @@ def _audit_log_query(action: str | None, search: str | None):
     return stmt
 
 
-def _serialize_audit_log(log: AuditLog, admin: User | None) -> AuditLogResponse:
-    admin_name = f"{admin.first_name} {admin.last_name}" if admin else "System Auto"
+def _serialize_audit_log(log: AuditLog, admin: User | None, viewer=None) -> AuditLogResponse:
+    # SA actor masked for non-SA viewers (Zenn); stored history unchanged.
+    if (
+        admin is not None
+        and getattr(getattr(admin, "role", None), "name", "") == "Super Admin"
+        and getattr(getattr(viewer, "role", None), "name", "") != "Super Admin"
+    ):
+        admin = None
+        admin_name = "Super Admin"
+    else:
+        admin_name = f"{admin.first_name} {admin.last_name}" if admin else "System Auto"
     return AuditLogResponse(
         id=str(log.id),
         timestamp=f"{log.created_at.isoformat()}Z" if log.created_at else "",

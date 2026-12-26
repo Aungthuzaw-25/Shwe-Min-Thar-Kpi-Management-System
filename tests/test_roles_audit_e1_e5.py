@@ -318,9 +318,10 @@ def test_e3_head_lists_subordinate_assignments_via_api(world):
 
 def test_e4_reads_are_department_scoped_like_mutations(world):
     admin = _headers(world.tokens.admin)
+    # Admin global scope (Zenn 2026-12-26): outsider readable.
     assert world.client.get(
         f"/api/v1/permissions/user/{world.ids.outsider}", headers=admin
-    ).status_code == 403
+    ).status_code == 200
     assert world.client.get(
         f"/api/v1/permissions/user/{world.ids.member}", headers=admin
     ).status_code == 200
@@ -330,7 +331,7 @@ def test_e4_reads_are_department_scoped_like_mutations(world):
     assert world.client.get(
         f"/api/v1/permissions/user/{world.ids.outsider}/effective",
         headers=admin,
-    ).status_code == 403
+    ).status_code == 200
     assert world.client.get(
         f"/api/v1/permissions/user/{world.ids.outsider}",
         headers=_headers(world.tokens.sa),
@@ -447,14 +448,13 @@ def test_qa_deleted_list_is_department_scoped(world):
         assert resp.status_code == 200, resp.text
         return {u["id"] for u in resp.json()}
 
-    # Admin (dept A, users.view): own department's trash only.
+    # Admin global scope (Zenn 2026-12-26): all departments' trash.
     admin_ids = trash_ids(world.tokens.admin)
     assert str(trashed_a) in admin_ids
-    assert str(trashed_b) not in admin_ids
+    assert str(trashed_b) in admin_ids
     # SA-accounts filter kept, even for an SA in the caller's dept.
     assert str(trashed_sa) not in admin_ids
-    # Deleted memberships no longer count for visibility.
-    assert str(trashed_gone) not in admin_ids
+    assert str(trashed_gone) in admin_ids
     # HR stays global (D4) but still never sees SA accounts.
     hr_ids = trash_ids(world.tokens.hr)
     assert str(trashed_a) in hr_ids

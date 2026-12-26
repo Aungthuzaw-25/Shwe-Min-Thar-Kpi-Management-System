@@ -49,6 +49,9 @@ async def _assert_can_manage_target(
     if target_user_id == current_user.id:
         raise HTTPException(status_code=403, detail="You cannot change your own permissions.")
 
+    if current_user.role and current_user.role.name == "Admin":
+        return  # Admin global scope (Zenn 2026-12-26)
+
     # Fetch admin's departments
     admin_depts = (await db.execute(
         select(UserDepartment.department_id).where(
@@ -84,6 +87,8 @@ async def _assert_can_read_target(
     if current_user.role and current_user.role.name == SUPER_ADMIN_ROLE:
         return
     if target_user_id == current_user.id:
+        return
+    if current_user.role and current_user.role.name == "Admin":
         return
     admin_depts = (await db.execute(
         select(UserDepartment.department_id).where(
@@ -136,7 +141,7 @@ def _validate_role_permission_update(
 
 
 async def _scope_permission_users(db: AsyncSession, current_user: User, stmt):
-    if not current_user.role or current_user.role.name == SUPER_ADMIN_ROLE:
+    if not current_user.role or current_user.role.name in {SUPER_ADMIN_ROLE, "Admin"}:
         return stmt
     admin_depts = (await db.execute(
         select(UserDepartment.department_id).where(
