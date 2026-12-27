@@ -564,24 +564,30 @@
         if (res.status === 401) { window.location.href='/auth/login'; return; }
         const data = await res.json().catch(()=>({}));
         box.classList.remove('hidden');
-        if (!res.ok) { let d = data.detail; if (Array.isArray(d)) d = d.map(x => x.msg || JSON.stringify(x)).join('; '); else if (d && typeof d === 'object') d = d.message || JSON.stringify(d); box.innerHTML = '<p class="text-sm font-bold text-red-700">Preview failed: ' + escapeHTML(String(d || 'Please check the file and try again.')) + '</p>'; return; }
-        const changed = data.changed || [], fresh = data.new || [], same = data.identical || [];
-        let html = '<div class="rounded-2xl border border-slate-200 p-5"><h4 class="font-extrabold">Import Preview</h4>'
-          + '<p class="text-sm mt-2"><span class="text-emerald-700 font-bold">New</span>: ' + fresh.length + ' · Already filled: ' + same.length + ' · Changed: ' + changed.length + '</p>';
-        if (changed.length) {
-          html += '<table class="w-full text-sm mt-3"><thead><tr><th class="text-left">Employee</th><th class="text-left">Field</th><th class="text-left">Old</th><th class="text-left">New</th></tr></thead><tbody>'
-            + changed.map(c=>'<tr class="bg-amber-50"><td>'+escapeHTML(c.email||'')+'</td><td>'+escapeHTML(c.field||'')+'</td><td>'+escapeHTML(c.old==null?'Unknown':String(c.old))+'</td><td>'+escapeHTML(String(c.new==null?'':c.new))+'</td></tr>').join('')
-            + '</tbody></table>';
-        }
-        if (!changed.length && !fresh.length) {
-          html += '<p class="text-sm font-bold mt-3">Already filled — this data was already uploaded. Nothing to apply.</p>';
+        if (!res.ok && !(data.detail && (data.detail.incorrect || data.detail.errors))) { let d = data.detail; if (Array.isArray(d)) d = d.map(x => x.msg || JSON.stringify(x)).join('; '); else if (d && typeof d === 'object') d = d.message || JSON.stringify(d); box.innerHTML = '<p class="text-sm font-bold text-red-700">Preview failed: ' + escapeHTML(String(d || 'Please check the file and try again.')) + '</p>'; return; }
+        const norm = (c) => typeof c === 'string' ? {email: c} : (c || {});
+        const changed = (data.changed || []).map(norm), fresh = (data.new || []).map(norm), same = (data.identical || data.already_filled_rows || []).map(norm);
+        const bad = (data.incorrect || data.errors || data.invalid || []).map(norm);
+        const vals = (c) => Object.entries(c.values || {}).map(([k,v]) => k + '=' + (v == null ? '' : v)).join(', ');
+        const who = (c) => escapeHTML(((c.name || '') + ' ' + (c.email || c.row || '')).trim());
+        let html = '<div class="rounded-2xl border border-slate-200 p-5" style="color:inherit"><h4 class="font-extrabold">Import Preview</h4>'
+          + '<p class="text-sm mt-2">New: ' + fresh.length + ' \u00b7 Already filled: ' + same.length + ' \u00b7 Changed: ' + changed.length + ' \u00b7 Incorrect: ' + bad.length + '</p>'
+          + '<div style="overflow-x:auto"><table class="text-sm mt-3" style="min-width:540px;width:100%"><thead><tr><th class="text-left">Employee</th><th class="text-left">Result</th><th class="text-left">Detail</th></tr></thead><tbody>'
+          + fresh.map(c=>'<tr class="bg-emerald-50"><td>'+who(c)+'</td><td>\u2713 Correct \u2014 New</td><td>'+escapeHTML(vals(c))+'</td></tr>').join('')
+          + changed.map(c=>'<tr class="bg-amber-50"><td>'+who(c)+'</td><td>\u2713 Correct \u2014 Changed</td><td>'+escapeHTML((c.field||'')+': '+(c.old==null?'Unknown':c.old)+' \u2192 '+(c.new==null?'':c.new))+'</td></tr>').join('')
+          + same.map(c=>'<tr><td>'+who(c)+'</td><td>\u2713 Correct \u2014 Already filled</td><td>'+escapeHTML(vals(c))+'</td></tr>').join('')
+          + bad.map(c=>'<tr class="bg-red-50"><td>'+who(c)+'</td><td>\u2715 Incorrect</td><td>'+escapeHTML((document.documentElement.lang==='my' ? (c.reason_my||c.reason_en) : (c.reason_en||c.reason_my)) || c.reason || c.message || c.error || 'Check this row and try again.')+'</td></tr>').join('')
+          + '</tbody></table></div>';
+        if (bad.length) {
+          html += '<p class="text-sm font-bold mt-3">Fix the incorrect rows, then preview again. Nothing was imported yet.</p>';
+        } else if (!changed.length && !fresh.length) {
+          html += '<p class="text-sm font-bold mt-3">Already filled \u2014 this data was already uploaded. Nothing to apply.</p>';
         } else {
           html += '<label class="flex gap-2 mt-4 text-sm font-bold"><input type="checkbox" id="previewChecked"> I checked the changes</label>'
             + '<div class="flex gap-3 mt-3"><button type="button" id="previewApply" disabled class="bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-black disabled:bg-slate-300">Apply Import</button>'
             + '<button type="button" id="previewCancel" class="px-5 py-2.5 rounded-xl text-sm font-bold border">Cancel</button></div>';
         }
-        html += '<p class="text-xs mt-3"><span class="text-emerald-700 font-bold">■ New</span> <span class="text-amber-600 font-bold">■ Changed</span> <span class="font-bold">■ Already filled</span></p>'
-          + (data.detail_url ? '<a class="text-sm font-bold text-blue-700 underline" href="'+escapeHTML(data.detail_url)+'" target="_blank" rel="noopener">View detail (Excel)</a>' : '')
+        html += (data.detail_url ? '<p class="mt-3"><a class="text-sm font-bold text-blue-700 underline" href="'+escapeHTML(data.detail_url)+'" target="_blank" rel="noopener">Download detail (Excel, optional)</a></p>' : '')
           + '</div>'; box.innerHTML = html;
         const chk = document.getElementById('previewChecked'), apply = document.getElementById('previewApply');
         if (chk && apply) chk.addEventListener('change', ()=>{ apply.disabled = !chk.checked; });

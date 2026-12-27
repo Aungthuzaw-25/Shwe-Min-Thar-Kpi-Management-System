@@ -358,7 +358,8 @@ async def _run_upload_job(job_id: UUID) -> None:
             error_message=(
                 "The server could not process this file "
                 f"({type(exc).__name__}). Please try again; if it repeats, "
-                "send this message to the admin."
+                "send this message to the admin. / "
+                "ဖိုင်ကို လုပ်ဆောင်မရပါ။ ထပ်စမ်းပါ၊ ထပ်ဖြစ်ရင် ဒီစာကို admin ပို့ပါ။"
             ),
         )
         return

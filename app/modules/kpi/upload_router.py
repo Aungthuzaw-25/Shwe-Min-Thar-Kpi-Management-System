@@ -1419,9 +1419,29 @@ async def preview_monthly_kpi_data(
     if email_idx is None:
         raise HTTPException(status_code=400, detail="Missing Email column.")
     incoming: dict[str, dict] = {}
+    incorrect: list[dict] = []
     for _row_no, row in workbook.rows:
         email = str(row[email_idx] or "").strip().casefold()
         if not email:
+            incorrect.append({
+                "row": _row_no, "email": "",
+                "reason_en": "Missing email.",
+                "reason_my": "Email မပါပါ။",
+            })
+            continue
+        if "@" not in email:
+            incorrect.append({
+                "row": _row_no, "email": email,
+                "reason_en": "Invalid email.",
+                "reason_my": "Email မှားနေပါသည်။",
+            })
+            continue
+        if email in incoming:
+            incorrect.append({
+                "row": _row_no, "email": email,
+                "reason_en": "Duplicate email row.",
+                "reason_my": "Email ထပ်နေပါသည်။",
+            })
             continue
         incoming[email] = {
             headers[i]: row[i]
@@ -1446,6 +1466,7 @@ async def preview_monthly_kpi_data(
     _PREVIEW_DETAIL_CACHE[(str(current_user.id), str(period.id))] = (result, incoming)
     return {
         **result,
+        "incorrect": incorrect,
         "preview_hash": preview_hash(str(period.id), incoming, existing),
         "period_label": period.label,
         "already_filled": bool(result["identical"]) and not result["new"],
