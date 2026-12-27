@@ -200,6 +200,7 @@
         // string detail, or an object carrying a message, is the exact
         // reason — show it instead of a fixed sentence or "Server error".
         if (typeof detail === 'string' && detail.trim()) {
+            if (/period/i.test(detail)) return 'Select an evaluation period first.';
             return detail;
         }
         if (detail && typeof detail.message === 'string' && detail.message.trim()) {

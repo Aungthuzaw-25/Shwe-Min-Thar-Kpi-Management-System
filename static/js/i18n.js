@@ -1219,7 +1219,7 @@
     if (host === document.body) {
       btn.style.position = "fixed";
       btn.style.top = "16px";
-      btn.style.right = "140px";
+      btn.style.right = "190px";
       btn.style.zIndex = "60";
     }
     host.appendChild(btn);

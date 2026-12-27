@@ -26,7 +26,14 @@ async def get_unread_count(
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    return {"count": await count_unread_notifications(db, current_user.id)}
+    from app.core.cache import cached_json
+
+    async def _count():
+        return {"count": await count_unread_notifications(db, current_user.id)}
+
+    return await cached_json(
+        "notifications-unread", str(current_user.id), 15, _count
+    )
 
 @router.get("", response_model=list[NotificationResponse])
 async def get_my_notifications(
