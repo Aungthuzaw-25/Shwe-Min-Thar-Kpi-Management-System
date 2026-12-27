@@ -7,9 +7,27 @@ _SNAPSHOTS: deque = deque(maxlen=5000)
 
 
 def record_snapshot(health: dict) -> None:
-    _SNAPSHOTS.append(
-        {"checked_at": datetime.now(timezone.utc), "components": health.get("components", {})}
-    )
+    now = datetime.now(timezone.utc)
+    # One snapshot per minute: live poll (15s) must not flood history.
+    # Status change always records immediately.
+    if _SNAPSHOTS and (now - _SNAPSHOTS[-1]["checked_at"]).total_seconds() < 50:
+        prev = _SNAPSHOTS[-1]["components"]
+        changed = any(
+            (comp.model_dump() if hasattr(comp, "model_dump") else dict(comp)).get("status")
+            != (prev.get(key) or {}).get("status")
+            for key, comp in health.get("components", {}).items()
+        )
+        if not changed:
+            return
+    components = health.get("components", {})
+    normalized = {}
+    for key, comp in components.items():
+        normalized[key] = comp.model_dump() if hasattr(comp, "model_dump") else dict(comp)
+    _SNAPSHOTS.append({"checked_at": now, "components": normalized})
+
+
+def clear_snapshots() -> None:
+    _SNAPSHOTS.clear()
 
 
 def history(component: str, range_name: str = "24h") -> dict:
