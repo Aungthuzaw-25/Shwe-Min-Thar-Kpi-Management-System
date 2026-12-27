@@ -307,11 +307,14 @@
 
     async function downloadTemplate() {
         const periodId = periodSelect.value;
-        if (!window.__previewHash) { await runImportPreview(periodId); return; }
         if (!periodId) {
             showToast("Select an evaluation period first.", "error");
             return;
         }
+        const downloadBtn = document.querySelector('.btn-glass-download');
+        const originalLabel = downloadBtn ? downloadBtn.innerHTML : '';
+        if (downloadBtn) { downloadBtn.disabled = true; downloadBtn.innerHTML = 'Preparing template… / Template ပြင်ဆင်နေသည်…'; }
+        showToast("Preparing template… please wait.", "success");
         try {
             const offDays = Array.from(document.querySelectorAll('.off-day-chip')).map((c) => c.dataset.date).join(',');
             const response = await fetch(`/api/v1/kpi-uploads/export-template?period_id=${encodeURIComponent(periodId)}&off_days=${encodeURIComponent(offDays)}`, {
@@ -349,6 +352,8 @@
             showToast("Template downloaded successfully!", "success");
         } catch (error) {
             showToast("Could not connect to the server to download the template. Please try again.", "error");
+        } finally {
+            if (downloadBtn) { downloadBtn.disabled = false; downloadBtn.innerHTML = originalLabel; }
         }
     }
 
@@ -543,12 +548,16 @@
 
     async function runImportPreview(periodId) {
         const box = document.getElementById('previewBox');
-        const fd = new FormData(); fd.append('file', selectedFile); fd.append('period_id', periodId);
+        if (!periodId) { showToast('Select an evaluation period first.', 'error'); return; }
+        const fileToSend = selectedFile || (fileInput.files && fileInput.files[0]) || null;
+        if (!fileToSend) { box.classList.remove('hidden'); box.innerHTML = '<p class="text-sm font-bold text-red-700">Please choose the Excel file first. / Excel file ကို အရင် ရွေးပါ။</p>'; return; }
+        selectedFile = fileToSend;
+        const fd = new FormData(); fd.append('file', fileToSend); fd.append('period_id', periodId);
         const res = await fetch('/api/v1/kpi-uploads/monthly-data/preview', {method:'POST', body: fd});
         if (res.status === 401) { window.location.href='/auth/login'; return; }
         const data = await res.json().catch(()=>({}));
         box.classList.remove('hidden');
-        if (!res.ok) { const reason = (data && (data.detail || data.message)) ? String(data.detail || data.message) : 'Please check the file and try again.'; box.innerHTML = '<p class="text-sm font-bold text-red-700">Preview failed: ' + escapeHTML(reason) + '</p>'; return; }
+        if (!res.ok) { let d = data.detail; if (Array.isArray(d)) d = d.map(x => x.msg || JSON.stringify(x)).join('; '); else if (d && typeof d === 'object') d = d.message || JSON.stringify(d); box.innerHTML = '<p class="text-sm font-bold text-red-700">Preview failed: ' + escapeHTML(String(d || 'Please check the file and try again.')) + '</p>'; return; }
         const changed = data.changed || [], fresh = data.new || [], same = data.identical || [];
         let html = '<div class="rounded-2xl border border-slate-200 p-5"><h4 class="font-extrabold">Import Preview</h4>'
           + '<p class="text-sm mt-2"><span class="text-emerald-700 font-bold">New</span>: ' + fresh.length + ' · Already filled: ' + same.length + ' · Changed: ' + changed.length + '</p>';
@@ -575,7 +584,8 @@
     }
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if (!selectedFile || !periodSelect.value) return;
+        if (!periodSelect.value) { showToast('Select an evaluation period first.', 'error'); return; }
+        if (!selectedFile) { showToast('Select a file first.', 'error'); return; }
 
         const periodId = periodSelect.value;
         if (!window.__previewHash) { await runImportPreview(periodId); return; }

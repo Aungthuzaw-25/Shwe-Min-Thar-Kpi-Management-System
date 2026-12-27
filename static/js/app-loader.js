@@ -87,8 +87,8 @@
     var done = false;
     function finish() { if (!done) { done = true; hide(); } }
     if (document.readyState === "complete") { requestAnimationFrame(function(){ requestAnimationFrame(finish); }); return; }
-    window.addEventListener("load", function () { setTimeout(finish, 350); });
-    setTimeout(finish, 2500);
+    window.addEventListener("load", function () { finish(); });
+    setTimeout(finish, 900);
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", hideAfterFirstPaint);
