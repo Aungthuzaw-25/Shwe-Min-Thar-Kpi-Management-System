@@ -181,10 +181,11 @@
         if (timer) { clearInterval(timer); timer = null; }
     }
 
-    async function fetchHealth() {
+    async function fetchHealth(fresh) {
         if (stopped) return;
         try {
-            var response = await fetch(API_URL, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            var url = fresh ? API_URL + '?fresh=true' : API_URL;
+            var response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
             if (response.status === 401) {
                 stopPolling();
                 window.location.href = '/auth/login';
@@ -209,7 +210,28 @@
         timer = setInterval(fetchHealth, POLL_MS);
     }
 
-    if (refreshBtn) refreshBtn.addEventListener('click', fetchHealth);
+    // Refresh runs a fresh probe (bypassing the 10s cache) and then reloads
+    // the history charts, with a real loading state until both land — the
+    // old button showed no feedback while the cached answer came back.
+    async function refreshNow() {
+        if (stopped || !refreshBtn) return;
+        var originalLabel = refreshBtn.textContent;
+        refreshBtn.disabled = true;
+        refreshBtn.classList.add('health-refresh--loading');
+        refreshBtn.textContent = 'Refreshing…';
+        try {
+            await fetchHealth(true);
+            if (window.refreshHealthGraphs) {
+                try { await window.refreshHealthGraphs(); } catch (error) { /* graphs show their own error */ }
+            }
+        } finally {
+            refreshBtn.disabled = false;
+            refreshBtn.classList.remove('health-refresh--loading');
+            refreshBtn.textContent = originalLabel;
+        }
+    }
+
+    if (refreshBtn) refreshBtn.addEventListener('click', refreshNow);
 
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {

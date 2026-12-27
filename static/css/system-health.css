@@ -122,3 +122,108 @@
     .health-overall,
     .health-card { transition: none; }
 }
+
+/* History graphs (charts + status timeline). */
+
+.health-graphs { margin-top: 1.25rem; }
+
+.health-graphs__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
+.health-graphs__title { font-size: 1.25rem; font-weight: 800; color: var(--color-text); }
+
+.health-graphs__subtitle { font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.25rem; }
+
+.health-graphs__empty { font-size: 0.875rem; color: var(--color-text-muted); margin-bottom: 1rem; }
+
+.health-range { display: flex; gap: 0.25rem; background: var(--color-surface-muted); border-radius: 9999px; padding: 0.25rem; }
+
+.health-range__button {
+    border: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.5rem 0.875rem;
+    border-radius: 9999px;
+    cursor: pointer;
+}
+
+.health-range__button--active { background: var(--color-surface); color: var(--color-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+
+.health-graphs__grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.health-chart-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 1rem;
+    padding: 1rem 1.25rem;
+}
+
+.health-chart-card__title { font-size: 0.9rem; font-weight: 800; color: var(--color-text); margin-bottom: 0.75rem; }
+
+.health-chart-frame { position: relative; height: 220px; }
+
+.health-timeline-card { margin-bottom: 0; }
+
+.health-timeline { display: flex; flex-direction: column; gap: 0.375rem; margin-top: 0.75rem; }
+
+.health-timeline__row { display: flex; align-items: center; gap: 0.75rem; }
+
+.health-timeline__label { flex: 0 0 7.5rem; font-size: 0.8rem; font-weight: 700; color: var(--color-text); }
+
+.health-timeline__strip { display: flex; gap: 2px; flex: 1; min-width: 0; }
+
+.health-timeline__segment { flex: 1; height: 1.25rem; border-radius: 0.25rem; background: var(--color-border-strong); min-width: 2px; }
+
+.health-timeline__segment--ok { background: #3CB78F; }
+
+.health-timeline__segment--warning { background: #F2A93B; }
+
+.health-timeline__segment--fail { background: #EE7186; }
+
+.health-timeline__segment--disabled { background: #CBD5E1; }
+
+.health-timeline__none { font-size: 0.8rem; color: var(--color-text-muted); }
+
+/* Refresh loading state: disabled + visible spinner until the fresh
+   probe and the chart reload both land. */
+.health-refresh--loading { opacity: 0.7; cursor: wait; }
+
+.health-refresh--loading::before {
+    content: '';
+    display: inline-block;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-right: 0.5rem;
+    vertical-align: -0.125rem;
+    border: 2px solid var(--color-border-strong);
+    border-top-color: var(--color-text);
+    border-radius: 9999px;
+    animation: health-spin 0.8s linear infinite;
+}
+
+@keyframes health-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (max-width: 640px) {
+    .health-graphs__grid { grid-template-columns: 1fr; }
+    .health-chart-frame { height: 180px; }
+    .health-timeline__label { flex-basis: 5.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .health-refresh--loading::before { animation: none; }
+}

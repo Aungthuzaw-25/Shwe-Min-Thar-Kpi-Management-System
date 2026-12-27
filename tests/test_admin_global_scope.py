@@ -15,7 +15,7 @@ def test_admin_global_scope():
 def test_sa_hidden_from_non_sa_list():
     import inspect
 
-    from app.modules.users.router import get_user_profile, get_users
+    from app.modules.users.router import _get_users_uncached, get_user_profile
 
-    assert "SUPER_ADMIN_ROLE_NAME" in inspect.getsource(get_users)
+    assert "SUPER_ADMIN_ROLE_NAME" in inspect.getsource(_get_users_uncached)
     assert "hidden from non-SA" in inspect.getsource(get_user_profile)

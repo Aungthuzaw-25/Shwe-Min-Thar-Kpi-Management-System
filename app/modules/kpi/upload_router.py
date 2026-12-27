@@ -35,6 +35,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.cache import cached_json, scope_fingerprint
 from app.core.dependencies import (
     enforce_permission,
     get_authorized_department_ids,
@@ -936,7 +937,12 @@ async def get_import_periods(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return await list_import_periods(db, current_user)
+    async def _load_periods():
+        return await list_import_periods(db, current_user)
+
+    return await cached_json(
+        "import-periods", scope_fingerprint(current_user), 60, _load_periods
+    )
 
 
 @router.get("/export-template", summary="Download the official KPI import template")

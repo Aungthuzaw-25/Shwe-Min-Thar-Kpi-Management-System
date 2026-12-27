@@ -231,7 +231,23 @@ async def get_system_health(
     checks in one response, cached server-side for 10 seconds.
     Polling-friendly; no WebSocket."""
     _require_super_admin_system_health(current_user)
-    return await collect_system_health(db)
+    health = await collect_system_health(db)
+    from app.modules.system.health_history import record_snapshot
+
+    record_snapshot(health.model_dump() if hasattr(health, "model_dump") else dict(health))
+    return health
+
+
+@router.get("/health/history")
+async def get_system_health_history(
+    component: str = "database",
+    range: str = "24h",
+    current_user: User = Depends(get_current_user),
+):
+    _require_super_admin_system_health(current_user)
+    from app.modules.system.health_history import history
+
+    return history(component, range)
 
 
 def _require_super_admin_full_export(user: User) -> None:
