@@ -113,7 +113,7 @@
     if (/Failed to fetch|NetworkError|Load failed|The operation was aborted|Network request failed/i.test(message)) {
       return 'Network error. Please try again.';
     }
-    return message || 'Server error. Please try again.';
+    return message || 'Request could not be completed. Check the details and try again.';
   }
 
   async function fetchJsonWithTimeout(url, options, failureMessage) {
