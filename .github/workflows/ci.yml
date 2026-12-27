@@ -90,6 +90,16 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.lock
 
+      # Data-safety gate (DATA.md): stdlib-only lint over all migrations,
+      # diffed against the historical baseline. Fails only on a NEW MUST
+      # finding (drop without ALLOW-DROP, raw data SQL without ALLOW-DATA,
+      # NOT NULL without server_default, empty downgrade, broken chain).
+      - name: Migration safety lint (baseline diff)
+        shell: bash
+        run: |
+          python scripts/migration_safety_lint.py migrations/versions \
+            --baseline scripts/migration_safety_baseline.txt
+
       - name: Install system packages
         run: |
           sudo apt-get update

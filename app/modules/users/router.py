@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import selectinload
 
-from app.core.cache import cached_json
+from app.core.cache import cached_json, scope_fingerprint
 from app.core.dependencies import (
     GLOBAL_SCOPE_ROLES,
     enforce_department_scope,
@@ -898,6 +898,19 @@ async def get_users(
     current_user: User = Depends(get_current_user)
 ):
     enforce_permission(current_user, PERM_USERS_VIEW)
+
+    async def _load_users():
+        return await _get_users_uncached(is_active, skip, limit, db, current_user)
+
+    return await cached_json(
+        "users",
+        f"{scope_fingerprint(current_user)}:{is_active}:{skip}:{limit}",
+        30,
+        _load_users,
+    )
+
+
+async def _get_users_uncached(is_active, skip, limit, db, current_user):
     stmt = user_repo.get_user_list_query()
     stmt = stmt.where(User.is_deleted == False)
     if is_active is not None:

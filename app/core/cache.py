@@ -279,9 +279,13 @@ def scope_fingerprint(user) -> str:
     import hashlib
 
     role = getattr(getattr(user, "role", None), "name", "") or ""
+    try:
+        override_rows = list(getattr(user, "permission_overrides", None) or [])
+    except Exception:
+        override_rows = []
     overrides = sorted(
         f"{getattr(o.permission, 'code', '')}:{o.allowed}"
-        for o in (getattr(user, "permission_overrides", None) or [])
+        for o in override_rows
         if getattr(o, "permission", None)
     )
     raw = f"{role}:{getattr(user, 'id', '')}:{','.join(overrides)}"

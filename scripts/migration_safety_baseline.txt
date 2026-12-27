@@ -1,0 +1,22 @@
+# Migration safety lint baseline — historical findings in
+# already-applied migrations (see DATA.md). CI fails on
+# any NEW MUST finding not listed here. Regenerate only
+# with review: migration_safety_lint.py --write-baseline
+[MUST] M1 20260910_remove_smtp_passwords.py: downgrade() is empty/pass/raise
+[MUST] M1 20260911_add_debug_log_level.py: downgrade() is empty/pass/raise
+[MUST] M1 add_is_deleted_to_kpi_tables.py: downgrade() is empty/pass/raise
+[MUST] M5 20260910_secure_auth_sessions.py: drop_column in upgrade() without ALLOW-DROP
+[MUST] M6 20260910_remove_smtp_passwords.py: raw data-mutating SQL without ALLOW-DATA
+[MUST] M6 20260910_secure_auth_sessions.py: raw data-mutating SQL without ALLOW-DATA
+[MUST] M6 20261019_account_lockout_workflow.py: raw data-mutating SQL without ALLOW-DATA
+[MUST] M6 20261019_account_lockout_workflow.py: raw data-mutating SQL without ALLOW-DATA
+[MUST] M6 20261023_kpi_retention_phase1.py: raw data-mutating SQL without ALLOW-DATA
+[MUST] M6 20261217_task_category_tag.py: raw data-mutating SQL without ALLOW-DATA
+[SHOULD] S1 20260904_composite_primary_keys.py: unique index without duplicate pre-check
+[SHOULD] S1 20260911_add_oauth_account_user_provider_unique.py: unique index without duplicate pre-check
+[SHOULD] S2 20261023_idempotency_keys.py: FK without explicit ondelete
+[SHOULD] S2 51f24dd3e99c_initial_all_tables.py: FK without explicit ondelete
+[SHOULD] S3 20260911_add_oauth_account_user_provider_unique.py: revision id format: oauth_user_provider_unique
+[SHOULD] S3 add_is_deleted_to_kpi_tables.py: revision id format: a1b2c3d4e5f6
+[SHOULD] S4 20260904_kpi_record_integrity.py: postgresql_where without sqlite_where
+[SHOULD] S4 20261019_account_lockout_workflow.py: postgresql_where without sqlite_where

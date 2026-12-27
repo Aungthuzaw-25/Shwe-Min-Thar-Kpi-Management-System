@@ -34,6 +34,53 @@
     <section class="health-grid" id="healthGrid" aria-label="System components">
         <p class="health-loading">Loading system health…</p>
     </section>
+
+    <section class="health-graphs" id="healthGraphs" aria-label="System health history">
+        <div class="health-graphs__head">
+            <div>
+                <h3 class="health-graphs__title">History</h3>
+                <p class="health-graphs__subtitle">Recorded checks, refreshed every minute by the collector. Flow totals are sliding-window counts, shown as recorded.</p>
+            </div>
+            <div class="health-range" role="group" aria-label="History range">
+                <button type="button" class="health-range__button" data-range="1h" aria-pressed="false">Last hour</button>
+                <button type="button" class="health-range__button health-range__button--active" data-range="24h" aria-pressed="true">Last day</button>
+                <button type="button" class="health-range__button" data-range="7d" aria-pressed="false">Last week</button>
+            </div>
+        </div>
+
+        <div id="healthGraphsError" class="health-error" hidden></div>
+        <p id="healthGraphsEmpty" class="health-graphs__empty" hidden>No history yet — charts fill in as the collector records checks every minute.</p>
+        <p id="healthGraphsUnavailable" class="health-graphs__empty" hidden>Charts are unavailable right now; the status timeline below still shows component history.</p>
+
+        <div class="health-graphs__grid">
+            <article class="health-chart-card">
+                <h4 class="health-chart-card__title">Database response time</h4>
+                <div class="health-chart-frame"><canvas id="healthDbLatencyChart" role="img" aria-label="Database response time trend"></canvas></div>
+            </article>
+            <article class="health-chart-card">
+                <h4 class="health-chart-card__title">Database pool usage</h4>
+                <div class="health-chart-frame"><canvas id="healthPoolChart" role="img" aria-label="Database connection pool usage trend"></canvas></div>
+            </article>
+            <article class="health-chart-card">
+                <h4 class="health-chart-card__title">File storage and cache response time</h4>
+                <div class="health-chart-frame"><canvas id="healthStorageLatencyChart" role="img" aria-label="File storage and cache response time trend"></canvas></div>
+            </article>
+            <article class="health-chart-card">
+                <h4 class="health-chart-card__title">Data flow</h4>
+                <div class="health-chart-frame"><canvas id="healthFlowChart" role="img" aria-label="New records, tasks and activity trend"></canvas></div>
+            </article>
+            <article class="health-chart-card">
+                <h4 class="health-chart-card__title">User activity</h4>
+                <div class="health-chart-frame"><canvas id="healthActivityChart" role="img" aria-label="Sessions, logins and active users trend"></canvas></div>
+            </article>
+        </div>
+
+        <article class="health-chart-card health-timeline-card">
+            <h4 class="health-chart-card__title">Component status timeline</h4>
+            <p class="health-graphs__subtitle">Each block is one recorded check — green OK, amber warning, red problem, grey unavailable. Hover a block for its time and status.</p>
+            <div id="healthTimeline" class="health-timeline"></div>
+        </article>
+    </section>
 </div>
 {% else %}
 <div class="workspace-page">
@@ -43,5 +90,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/vendor/chart.umd.min.js" defer></script>
 <script src="/static/js/system-health.js" defer></script>
+<script src="/static/js/system-health-graphs.js" defer></script>
 {% endblock %}
