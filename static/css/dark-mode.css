@@ -172,3 +172,70 @@ html[data-mode="dark"] body.app-shell main button {
     background-color: #1e3a5f !important;
     color: #ffffff !important;
 }
+
+/* Whole-project dark contrast (Zenn, 2026-12-27): no light boxes
+   with unreadable text; every surface dark, text strong. */
+html[data-mode="dark"] body.app-shell .bg-white,
+html[data-mode="dark"] body.app-shell [class*="bg-slate-"],
+html[data-mode="dark"] body.app-shell [class*="bg-gray-"],
+html[data-mode="dark"] body.app-shell [class*="bg-blue-50"],
+html[data-mode="dark"] body.app-shell table,
+html[data-mode="dark"] body.app-shell .card {
+    background-color: #16213a !important;
+    color: #f8fafc !important;
+}
+html[data-mode="dark"] body.app-shell p,
+html[data-mode="dark"] body.app-shell span,
+html[data-mode="dark"] body.app-shell div,
+html[data-mode="dark"] body.app-shell td,
+html[data-mode="dark"] body.app-shell th,
+html[data-mode="dark"] body.app-shell label {
+    color: inherit;
+}
+html[data-mode="dark"] body.app-shell [class*="text-slate-"],
+html[data-mode="dark"] body.app-shell [class*="text-gray-"] {
+    color: #e2e8f0 !important;
+}
+html[data-mode="dark"] body.app-shell [class*="text-amber"],
+html[data-mode="dark"] body.app-shell [class*="text-orange"],
+html[data-mode="dark"] body.app-shell [class*="text-yellow"] { color: #fde68a !important; font-weight: 700; }
+html[data-mode="dark"] body.app-shell [class*="bg-amber"],
+html[data-mode="dark"] body.app-shell [class*="bg-yellow"] { background-color: #451a03 !important; color: #fde68a !important; }
+html[data-mode="dark"] body.app-shell section,
+html[data-mode="dark"] body.app-shell article,
+html[data-mode="dark"] body.app-shell thead,
+html[data-mode="dark"] body.app-shell thead th,
+html[data-mode="dark"] body.app-shell .toast,
+html[data-mode="dark"] body.app-shell [class*="toast"],
+html[data-mode="dark"] body.app-shell [class*="dropzone"],
+html[data-mode="dark"] body.app-shell [class*="upload"] {
+    background-color: #16213a !important;
+    color: #f8fafc !important;
+}
+html[data-mode="dark"] body.app-shell .workspace-toolbar,
+html[data-mode="dark"] body.app-shell [class*="toolbar"],
+html[data-mode="dark"] body.app-shell [class*="glass"] {
+    background-color: #16213a !important;
+    background-image: none !important;
+    color: #f8fafc !important;
+}
+html[data-mode="dark"] body.app-shell [class*="badge"],
+html[data-mode="dark"] body.app-shell [class*="chip"],
+html[data-mode="dark"] body.app-shell code {
+    background-color: #1e3a5f !important;
+    color: #f8fafc !important;
+    font-weight: 700;
+}
+html[data-mode="dark"] body.app-shell [class*="bg-green"],
+html[data-mode="dark"] body.app-shell [class*="bg-emerald"] { background-color: #064e3b !important; color: #a7f3d0 !important; }
+html[data-mode="dark"] body.app-shell [class*="text-green"],
+html[data-mode="dark"] body.app-shell [class*="text-emerald"] { color: #6ee7b7 !important; font-weight: 700; }
+html[data-mode="dark"] body.app-shell [class*="bg-red"],
+html[data-mode="dark"] body.app-shell [class*="bg-rose"] { background-color: #4c0519 !important; color: #fecdd3 !important; }
+html[data-mode="dark"] body.app-shell [class*="rounded"],
+html[data-mode="dark"] body.app-shell [class*="panel"],
+html[data-mode="dark"] body.app-shell [class*="surface"] {
+    background-color: #16213a !important;
+    background-image: none !important;
+    color: #f8fafc !important;
+}
