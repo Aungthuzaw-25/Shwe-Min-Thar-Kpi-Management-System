@@ -227,3 +227,13 @@
 @media (prefers-reduced-motion: reduce) {
     .health-refresh--loading::before { animation: none; }
 }
+
+/* Premium spacing (Zenn, 2026-12-27) */
+.health-grid, [class*="health"] .grid { gap: 1.25rem !important; }
+[class*="health-card"], .health-card { padding: 1.25rem !important; border-radius: 1rem; line-height: 1.55; }
+
+/* Full redesign layout (Zenn spec) */
+.health-chart-frame { height: 260px !important; }
+.health-chart-card { padding: 1.25rem; border-radius: 1rem; }
+.health-graphs__empty { padding: 2rem; text-align: center; font-weight: 700; }
+[data-range] { min-height: 44px; padding: .5rem 1rem; border-radius: 999px; font-weight: 800; }
