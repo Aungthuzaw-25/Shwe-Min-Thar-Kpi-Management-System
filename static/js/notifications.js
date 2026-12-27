@@ -3,7 +3,7 @@
     // User-safe guardrail: a reason that looks like a stack trace, SQL or
     // server internals is never shown to the user — the status is shown
     // instead. Shared by showToast and readServerError below.
-    const technicalPattern = /(traceback|stack trace|sqlalchemy|asyncpg|postgres|database error|internal server error|exception|syntax error|select |insert |update |delete from)/i;
+    const technicalPattern = /(traceback|stack trace|sqlalchemy|asyncpg|postgres|database error|internal server error|exception|syntax error|\bselect\b[^;]*\bfrom\b|\binsert\s+into\b|\bupdate\b[^;]*\bset\b|\bdelete\s+from\b)/i;
     const icons = {
         success: "✓",
         error: "!",

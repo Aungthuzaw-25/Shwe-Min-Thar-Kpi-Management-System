@@ -90,6 +90,11 @@ describe("readServerError (shared exact-reason helper)", () => {
     ).resolves.toBe("Server error (500)");
     expect(helpers.isUnsafeErrorText("traceback (most recent call last)")).toBe(true);
     expect(helpers.isUnsafeErrorText("Department name already exists.")).toBe(false);
+    // Plain guidance starting with Select/Update is user-safe, not SQL.
+    expect(helpers.isUnsafeErrorText("Select an evaluation period first.")).toBe(false);
+    expect(helpers.isUnsafeErrorText("Update the period and try again.")).toBe(false);
+    expect(helpers.isUnsafeErrorText("update users set is_active = false")).toBe(true);
+    expect(helpers.isUnsafeErrorText("insert into users values (1)")).toBe(true);
   });
 
   it("unwraps detail objects with a message or an errors list", async () => {

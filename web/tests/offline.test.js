@@ -63,7 +63,7 @@ describe("offline routes", () => {
   it("bumps the shell cache version so the redesigned page reaches existing users", () => {
     // The worker script itself must change bytes, or browsers never
     // install a new worker and the old precached /offline page stays.
-    expect(workerSource).toContain('const CACHE_VERSION = "v2";');
+    expect(workerSource).toContain('const CACHE_VERSION = "v3";');
   });
 });
 
@@ -229,7 +229,7 @@ describe("service worker page owner check (behaviour)", () => {
   }
 
   async function seedOfflinePage(caches) {
-    const shell = await caches.open("kpi-shell-v2");
+    const shell = await caches.open("kpi-shell-v3");
     await shell.put("/offline", new Response(OFFLINE_TEXT, { status: 200 }));
   }
 
