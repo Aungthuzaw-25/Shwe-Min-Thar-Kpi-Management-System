@@ -80,9 +80,15 @@
   // for window load instead held the overlay over every late image
   // and font. If parsing already finished, run the frame chain now.
   function hideAfterFirstPaint() {
-    requestAnimationFrame(function () {
-      requestAnimationFrame(hide);
-    });
+    // ONE loading experience (Zenn, 2026-12-26): keep the single
+    // overlay until page data has had a chance to appear (window
+    // load or 2.5s cap), so users never see overlay -> page ->
+    // second data spinner. Failsafe (6s) still guarantees no trap.
+    var done = false;
+    function finish() { if (!done) { done = true; hide(); } }
+    if (document.readyState === "complete") { requestAnimationFrame(function(){ requestAnimationFrame(finish); }); return; }
+    window.addEventListener("load", function () { setTimeout(finish, 350); });
+    setTimeout(finish, 2500);
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", hideAfterFirstPaint);
