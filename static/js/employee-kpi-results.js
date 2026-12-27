@@ -308,6 +308,8 @@
         ${exceededHtml}
         ${radarHtml}
         ${categoryNote}
+        <h4>Why this score?</h4>
+        <p class="exec-detail-note">Final % = total score ÷ maximum × 100. Each category score × its weight adds to the total. Deduction categories start at maximum and lose points; target categories score in proportion to actual ÷ target.</p>
         <p class="exec-detail-note">Target results unavailable: ${escapeHTML(detail.target_intelligence.reason)}</p>
         <h4>Persisted KPI history</h4>
         ${history}`;

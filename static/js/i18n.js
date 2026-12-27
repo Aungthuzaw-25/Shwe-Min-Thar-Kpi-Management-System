@@ -708,6 +708,8 @@
     "Unlock request": "ဖွင့်ရန် တောင်းဆိုမှု",
     "Update Password": "စကားဝှက် ပြင်မယ်",
     "Updates": "အပ်ဒိတ်များ",
+    "Preparing…": "ပြင်ဆင်နေသည်…",
+    "Cancel download": "ဒေါင်းလုပ် ပယ်ဖျက်မယ်",
     "Updating...": "ပြင်ဆင်နေသည်...",
     "Upload & Calculate": "တင်ပြီး တွက်မယ်",
     "Upload Failed": "တင်ရန် မအောင်မြင်",
