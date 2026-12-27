@@ -687,7 +687,7 @@ def start_scheduler():
     scheduler.add_job(
         _locked_kpi_upload_pickup,
         "interval",
-        seconds=30,
+        seconds=10,
         id="kpi_upload_job_pickup",
         replace_existing=True,
         coalesce=True,

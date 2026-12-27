@@ -636,6 +636,7 @@
     "Select New Position": "ရာထူးအသစ် ရွေးမယ်",
     "Select Role": "အခန်းကဏ္ဍ ရွေးမယ်",
     "Select User": "ဝန်ထမ်း ရွေးမယ်",
+    "Select an evaluation period first.": "အကဲဖြတ်ကာလ အရင် ရွေးပါ။",
     "Select an evaluation period": "အကဲဖြတ်ကာလ ရွေးမယ်",
     "Select tracking target": "စောင့်ကြည့်မည့်ပစ်မှတ် ရွေးမယ်",
     "Send Reset Link": "ပြန်သတ်မှတ် Link ပို့မယ်",
