@@ -118,3 +118,16 @@
 @media (max-width: 520px) {
     .app-unlock-request-details { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Premium liquid-glass toast (Zenn, 2026-12-27): no green ring. */
+.app-toast {
+    background: rgba(255,255,255,.82);
+    backdrop-filter: blur(8px) saturate(1.2);
+    border: 1px solid rgba(255,255,255,.6);
+    border-left: 4px solid;
+    border-radius: 1rem;
+    color: #0f172a;
+    font-weight: 600;
+}
+.app-toast-icon { display: none; }
+html[data-mode="dark"] .app-toast { background: rgba(22,33,58,.9); color: #f8fafc; border-color: rgba(255,255,255,.18); }

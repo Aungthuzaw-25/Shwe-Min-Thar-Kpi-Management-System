@@ -49,7 +49,7 @@ def test_date_auto_filled_period_month():
 
     from app.modules.kpi.upload_router import _user_metadata
 
-    assert "_single_month_label(period)" in inspect.getsource(_user_metadata)
+    assert "_period_range_label(period)" in inspect.getsource(_user_metadata)
 
 
 def test_date_first_email_second_column():

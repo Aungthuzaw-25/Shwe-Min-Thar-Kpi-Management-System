@@ -150,6 +150,20 @@ def _single_month_label(period: KPIPeriod) -> str | None:
     return start.strftime("%Y-%m")
 
 
+def _period_range_label(period: KPIPeriod) -> str:
+    """Template Date value: period range e.g. 1.12.2026-31.12.2026 (Zenn)."""
+    try:
+        normalized = normalize_calendar_range(period.start_date, period.end_date)
+        start = normalized.start_inclusive
+        end_exclusive = normalized.end_exclusive
+        last_day = (end_exclusive - timedelta(days=1)).date()
+        fmt = lambda d: f"{d.day}.{d.month}.{d.year}"
+        return f"{fmt(start)}-{fmt(last_day)}"
+    except Exception:
+        start = as_application_time(period.start_date)
+        return f"{start.day}.{start.month}.{start.year}"
+
+
 def _assert_importable_period(
     period: KPIPeriod | None, *, allow_custom_period: bool = False
 ) -> KPIPeriod:
@@ -870,12 +884,7 @@ def _user_metadata(
         "Department": _visible_department_name(user, department_ids) or "N/A",
         "Position": (user.position.name if user.position else "N/A").upper(),
         "Level": memberships[0].user_level if memberships else "N/A",
-        "Date": (
-            _single_month_label(period)
-            or as_application_time(period.start_date).strftime("%Y-%m")
-            if period is not None
-            else ""
-        ),
+        "Date": _period_range_label(period) if period is not None else "",
         "Off Day": off_day,
     }
     # KPI timing rule: the template row describes the employee as of
@@ -1358,6 +1367,32 @@ async def get_upload_job(
     return _job_to_response(job)
 
 
+_PREVIEW_DETAIL_CACHE: dict = {}
+
+
+@router.get("/monthly-data/preview/detail")
+async def preview_detail_excel(
+    period_id: UUID = Query(...),
+    current_user: User = Depends(get_current_user),
+):
+    enforce_permission(current_user, "kpi.upload")
+    entry = _PREVIEW_DETAIL_CACHE.get((str(current_user.id), str(period_id)))
+    if entry is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No preview detail yet. Run Import Preview first, then open detail.",
+        )
+    from app.modules.kpi.upload_detail_excel import build_detail_workbook
+
+    result, incoming = entry
+    content = build_detail_workbook(result, incoming)
+    return StreamingResponse(
+        io.BytesIO(content),
+        headers={"Content-Disposition": 'attachment; filename="Import-Detail.xlsx"'},
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
 @router.post("/monthly-data/preview")
 @limiter.limit("10/minute")
 async def preview_monthly_kpi_data(
@@ -1408,6 +1443,7 @@ async def preview_monthly_kpi_data(
     # field-level old values are not stored on records, so changed
     # detection uses record existence + preview hash freshness.
     result = classify_rows(incoming, existing)
+    _PREVIEW_DETAIL_CACHE[(str(current_user.id), str(period.id))] = (result, incoming)
     return {
         **result,
         "preview_hash": preview_hash(str(period.id), incoming, existing),

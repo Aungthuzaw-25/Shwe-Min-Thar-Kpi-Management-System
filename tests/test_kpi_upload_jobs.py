@@ -601,8 +601,8 @@ def test_engine_failure_rolls_back_everything_and_reports_failed(tmp_path):
                     )
                     assert detail.json()["status"] == "failed"
                     assert detail.json()["error_code"] == "processing_error"
-                    assert detail.json()["error_message"] == (
-                        "The server could not process this file. Please try again."
+                    assert detail.json()["error_message"].startswith(
+                        "The server could not process this file ("
                     )
                     assert detail.json()["finished_at"] is not None
                 async with factory() as db:

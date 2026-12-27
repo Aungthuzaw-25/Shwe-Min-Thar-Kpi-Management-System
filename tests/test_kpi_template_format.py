@@ -117,7 +117,7 @@ def test_template_how_to_fill_sheet_lists_the_three_data_kinds():
     assert "Do not change the headers" in text
     assert "Download alone does nothing" in text
     assert not worksheet.merged_cells.ranges
-    assert not worksheet.data_validations.dataValidation
+    assert worksheet.data_validations.dataValidation  # metric >=0 hint (Zenn)
 
 
 def test_template_styling_survives_save_and_reload_with_values_intact():
