@@ -98,7 +98,7 @@
   // does not load notifications.js, so it cannot use window.readServerError.
   // Same contract — server detail when user-safe, HTTP status otherwise,
   // never stack traces, SQL or internal paths.
-  const technicalPatternLocal = /(traceback|stack trace|sqlalchemy|asyncpg|postgres|database error|internal server error|exception|syntax error|select |insert |update |delete from)/i;
+  const technicalPatternLocal = /(traceback|stack trace|sqlalchemy|asyncpg|postgres|database error|internal server error|exception|syntax error|\bselect\b[^;]*\bfrom\b|\binsert\s+into\b|\bupdate\b[^;]*\bset\b|\bdelete\s+from\b)/i;
 
   async function readServerErrorLocal(response) {
     const status = response ? response.status : 0;

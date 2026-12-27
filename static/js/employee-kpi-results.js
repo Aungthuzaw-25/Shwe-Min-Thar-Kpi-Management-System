@@ -159,7 +159,7 @@
       .format(new Date(Date.UTC(2020, index, 1)))
   );
 
-  const technicalPatternLocal = /(traceback|stack trace|sqlalchemy|asyncpg|postgres|database error|internal server error|exception|syntax error|select |insert |update |delete from)/i;
+  const technicalPatternLocal = /(traceback|stack trace|sqlalchemy|asyncpg|postgres|database error|internal server error|exception|syntax error|\bselect\b[^;]*\bfrom\b|\binsert\s+into\b|\bupdate\b[^;]*\bset\b|\bdelete\s+from\b)/i;
 
   function renderEmployeeResultRow(item) {
     const status = String(item.status || 'Unavailable');
