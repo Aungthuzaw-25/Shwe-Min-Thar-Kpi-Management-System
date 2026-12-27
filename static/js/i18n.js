@@ -711,6 +711,7 @@
     "Updates": "အပ်ဒိတ်များ",
     "Preparing…": "ပြင်ဆင်နေသည်…",
     "Cancel download": "ဒေါင်းလုပ် ပယ်ဖျက်မယ်",
+    "Request could not be completed. Check the details and try again.": "လုပ်ဆောင်မရပါ။ အချက်အလက် စစ်ပြီး ပြန်ကြိုးစားပါ။",
     "Updating...": "ပြင်ဆင်နေသည်...",
     "Upload & Calculate": "တင်ပြီး တွက်မယ်",
     "Upload Failed": "တင်ရန် မအောင်မြင်",

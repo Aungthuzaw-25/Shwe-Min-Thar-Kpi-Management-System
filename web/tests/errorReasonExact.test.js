@@ -125,7 +125,7 @@ describe("displayErrorText (catch-side wording)", () => {
 describe("exact-reason wiring (static pins)", () => {
   it("the technical filter no longer hides reasons behind 'Something went wrong'", () => {
     const code = readRepo("static/js/notifications.js");
-    expect(code).toContain('message = "Server error. Please try again.";');
+    expect(code).toContain('message = "Request could not be completed. Check the details and try again.";');
     expect(code).not.toContain("Something went wrong");
   });
 

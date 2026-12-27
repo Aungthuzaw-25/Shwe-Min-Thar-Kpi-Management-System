@@ -155,7 +155,7 @@ async def fetch_unified_dashboard_summary(
                 "department_id": department_id,
             },
         ),
-        60,
+        300,
         lambda: _compute_unified_dashboard_summary(
             db, current_user, period_type, period_start, period_end, department_id
         ),
@@ -408,7 +408,7 @@ async def fetch_executive_overview(
                 "department_id": department_id,
             },
         ),
-        60,
+        300,
         lambda: _compute_executive_overview(
             db, current_user, period_id, period_start, period_end, department_id
         ),
@@ -476,7 +476,7 @@ async def fetch_executive_monthly_averages(
             current_user,
             {"year": year, "department_id": department_id},
         ),
-        60,
+        300,
         lambda: _compute_executive_monthly_averages(
             db, current_user, year, department_id
         ),
@@ -1111,7 +1111,7 @@ async def fetch_admin_dashboard_summary(
     return await cached_json(
         "dashboard",
         f"admin-summary:{current_user.id}",
-        60,
+        300,
         lambda: _compute_admin_dashboard_summary(db, current_user),
     )
 
@@ -1213,7 +1213,7 @@ async def fetch_superadmin_dashboard_data(
     return await cached_json(
         "dashboard",
         "superadmin-summary",
-        60,
+        300,
         lambda: _compute_superadmin_dashboard_data(db, current_user),
     )
 

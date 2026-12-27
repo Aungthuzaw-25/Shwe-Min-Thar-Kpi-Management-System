@@ -32,7 +32,7 @@
         const kind = ["success", "error", "warning", "info"].includes(type) ? type : "info";
         const rawMessage = String(message || "");
         if (kind === "error" && technicalPattern.test(rawMessage)) {
-            message = "Server error. Please try again.";
+            message = "Request could not be completed. Check the details and try again.";
         }
         toast.className = `app-toast app-toast-${kind}`;
         toast.setAttribute("role", kind === "error" ? "alert" : "status");
@@ -455,7 +455,7 @@
         if (/Failed to fetch|NetworkError|Load failed|The operation was aborted|Network request failed/i.test(message)) {
             return "Network error. Please try again.";
         }
-        return message || "Server error. Please try again.";
+        return message || "Request could not be completed. Check the details and try again.";
     }
 
     function isUnsafeErrorText(text) {
