@@ -355,7 +355,11 @@ async def _run_upload_job(job_id: UUID) -> None:
         await _fail_job(
             job_id,
             error_code="processing_error",
-            error_message="The server could not process this file. Please try again.",
+            error_message=(
+                "The server could not process this file "
+                f"({type(exc).__name__}). Please try again; if it repeats, "
+                "send this message to the admin."
+            ),
         )
         return
 

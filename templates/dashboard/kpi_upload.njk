@@ -58,7 +58,7 @@
                     </div>
                     <div class="flex flex-col gap-2 mt-2" id="offDayList"></div><div id="offDayCalOverlay" class="hidden fixed inset-0 z-50 items-center justify-center" style="background:rgba(15,23,42,.45);backdrop-filter:blur(6px)"><div class="bg-white rounded-2xl p-5 w-[min(420px,94vw)]"><div class="flex items-center justify-between mb-3"><button type="button" id="offDayCalPrev" class="px-3 py-1.5 border rounded-lg font-bold">‹</button><h4 id="offDayCalTitle" class="font-extrabold"></h4><button type="button" id="offDayCalNext" class="px-3 py-1.5 border rounded-lg font-bold">›</button></div><div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-500 mb-1"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div id="offDayCalGrid" class="grid grid-cols-7 gap-1"></div><button type="button" id="offDayCalDone" class="mt-4 w-full bg-blue-700 text-white rounded-xl py-2.5 text-sm font-black">Done</button></div></div><button type="button" id="offDaySeeAll" class="hidden mt-2 text-sm font-bold text-blue-700 underline">See more</button><div id="offDayOverlay" class="hidden fixed inset-0 z-50 items-center justify-center" style="background:rgba(15,23,42,.45);backdrop-filter:blur(6px)"><div class="bg-white rounded-2xl p-5 w-[min(420px,92vw)] max-h-[85vh] overflow-auto"><h4 class="font-extrabold mb-3">Off Day</h4><div id="offDayAllList" class="flex flex-col gap-2"></div><button type="button" id="offDayClose" class="mt-4 w-full bg-blue-700 text-white rounded-xl py-2.5 text-sm font-black">Close</button></div></div>
                 </div>
-                {% if user_role == "Super Admin" or not permission_map or permission_map["report.export"] %}<button onclick="downloadTemplate()" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2 group-hover:bg-blue-600 group-hover:text-white btn-glass-download">
+                {% if user_role == "Super Admin" or not permission_map or permission_map["report.export"] %}<button id="downloadTemplateBtn" onclick="downloadTemplate()" class="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2 group-hover:bg-blue-600 group-hover:text-white btn-glass-download">
                     <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                     Download Excel Template
                 </button>{% endif %}
@@ -305,21 +305,25 @@
     document.getElementById('offDayCalPrev').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() - 1); renderCal(); });
     document.getElementById('offDayCalNext').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() + 1); renderCal(); });
 
+    let downloadController = null;
     async function downloadTemplate() {
+        const btn = document.getElementById('downloadTemplateBtn');
+        if (downloadController) { downloadController.abort(); return; }
         const periodId = periodSelect.value;
         if (!periodId) {
             showToast("Select an evaluation period first.", "error");
             return;
         }
-        const downloadBtn = document.querySelector('.btn-glass-download');
-        const originalLabel = downloadBtn ? downloadBtn.innerHTML : '';
-        if (downloadBtn) { downloadBtn.disabled = true; downloadBtn.innerHTML = 'Preparing template… / Template ပြင်ဆင်နေသည်…'; }
+        const originalLabel = btn ? btn.innerHTML : '';
+        downloadController = new AbortController();
+        if (btn) btn.innerHTML = 'Preparing template… tap to cancel / Template ပြင်ဆင်နေသည်… ရပ်ရန် နှိပ်ပါ';
         showToast("Preparing template… please wait.", "success");
         try {
             const offDays = Array.from(document.querySelectorAll('.off-day-chip')).map((c) => c.dataset.date).join(',');
             const response = await fetch(`/api/v1/kpi-uploads/export-template?period_id=${encodeURIComponent(periodId)}&off_days=${encodeURIComponent(offDays)}`, {
                 method: 'GET',
-                credentials: 'include'
+                credentials: 'include',
+                signal: downloadController.signal
             });
             if (response.status === 401) {
                 window.location.href = '/auth/login';
@@ -351,9 +355,11 @@
             window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
             showToast("Template downloaded successfully!", "success");
         } catch (error) {
-            showToast("Could not connect to the server to download the template. Please try again.", "error");
+            if (error && error.name === 'AbortError') showToast('Download cancelled.', 'error');
+            else showToast("Could not connect to the server to download the template. Please try again.", "error");
         } finally {
-            if (downloadBtn) { downloadBtn.disabled = false; downloadBtn.innerHTML = originalLabel; }
+            downloadController = null;
+            if (btn) { btn.disabled = false; btn.innerHTML = originalLabel; }
         }
     }
 

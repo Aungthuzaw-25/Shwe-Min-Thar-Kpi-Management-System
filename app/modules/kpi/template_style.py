@@ -84,11 +84,30 @@ def _style_data_sheet(worksheet, contract) -> None:
     worksheet.freeze_panes = "A2"
     worksheet.auto_filter.ref = worksheet.dimensions
     _fit_column_widths(worksheet, contract.headers)
+    worksheet.page_setup.paperSize = worksheet.PAPERSIZE_A4
     worksheet.page_setup.orientation = "landscape"
     worksheet.page_setup.fitToWidth = 1
     worksheet.page_setup.fitToHeight = 0
     worksheet.sheet_properties.pageSetUpPr.fitToPage = True
     worksheet.print_title_rows = "1:1"
+    # Data validation hint: metric cells are numbers >= 0.
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    if max_col > metadata_count and max_row >= 2:
+        validation = DataValidation(
+            type="decimal", operator="greaterThanOrEqual", formula1="0",
+            allow_blank=True, showErrorMessage=True,
+            errorTitle="Number required",
+            error="Enter a number 0 or greater.",
+            promptTitle="KPI value",
+            prompt="Enter a number 0 or greater.",
+            showDropDown=False,
+        )
+        worksheet.add_data_validation(validation)
+        validation.add(
+            f"{get_column_letter(metadata_count + 1)}2:"
+            f"{get_column_letter(max_col)}{max_row}"
+        )
     worksheet.sheet_properties.tabColor = "1F3864"
 
 

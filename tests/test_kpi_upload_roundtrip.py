@@ -306,7 +306,7 @@ def test_official_template_round_trip_calculates_period_records(tmp_path):
                 ]
                 assert worksheet.max_row == len(employees) + 1
                 assert not worksheet.merged_cells.ranges
-                assert not worksheet.data_validations.dataValidation
+                assert worksheet.data_validations.dataValidation  # metric >=0 hint (Zenn)
                 assert worksheet.sheet_state == "visible"
                 assert all(
                     not dimension.hidden

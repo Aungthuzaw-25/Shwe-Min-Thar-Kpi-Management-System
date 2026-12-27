@@ -48,7 +48,7 @@ def _rule_metric_headers(
     # Discipline violations, Target actual. Others are auto.
     manual = [
         category for category in categories
-        if str(category.get("kind") or "").upper() in {"ATTENDANCE", "DISCIPLINE"}
+        if str(category.get("kind") or "").upper() in {"ATTENDANCE", "DISCIPLINE", "CUSTOM"}
         or (
             not category.get("kind")
             and "အချိန်" not in str(category.get("name") or "")
