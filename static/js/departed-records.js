@@ -330,7 +330,7 @@
         const btn = document.getElementById('depDownloadBtn');
         const original = btn.textContent;
         btn.disabled = true;
-        btn.textContent = 'Preparing…';
+        btn.textContent = (document.documentElement.lang === 'my' ? 'ပြင်ဆင်နေသည်…' : 'Preparing…');
         try {
             const res = await fetch('/api/v1/system/report-download?' + params.toString());
             if (res.status === 401 || res.status === 403) {
