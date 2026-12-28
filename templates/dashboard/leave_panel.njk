@@ -1,0 +1,12 @@
+<section class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm w-full col-span-full clear-both my-4">
+<h3 class="font-extrabold">My Leave</h3>
+<p class="text-sm mt-1">{{ user_name }} ({{ user_role }}) — set your own leave dates.</p>
+<button type="button" id="myLeaveCalOpen" class="border rounded-xl px-4 py-2.5 text-sm font-black mt-3">📅 Select leave dates</button>
+<div id="myLeaveDates" class="text-sm mt-2 font-bold">No dates selected</div>
+<div id="myLeaveCal" hidden class="mt-3 border rounded-2xl p-4">
+<div class="flex justify-between items-center"><button type="button" id="myLeavePrev" class="font-black px-3 py-2">‹</button><strong id="myLeaveTitle"></strong><button type="button" id="myLeaveNext" class="font-black px-3 py-2">›</button></div>
+<div id="myLeaveGrid" class="grid grid-cols-7 gap-1 mt-2"></div>
+<button type="button" id="myLeaveDone" class="mt-3 bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-black">Done</button></div>
+<div class="flex gap-3 mt-3"><button type="button" id="myLeaveSet" class="bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-black">Set Leave</button><button type="button" id="myLeaveEnd" class="px-5 py-2.5 rounded-xl text-sm font-bold border">End Leave</button></div>
+<div id="myLeaveResult" class="text-sm mt-3"></div></section>
+<script src="/static/js/leave-panel.js" defer></script>

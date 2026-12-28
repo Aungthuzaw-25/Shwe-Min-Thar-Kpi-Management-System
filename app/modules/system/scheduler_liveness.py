@@ -42,3 +42,43 @@ def should_notify(component: str, status: str, throttle_seconds: int = 3600) -> 
         _LAST_NOTIFY[component] = now
         return True
     return False
+
+
+async def record_run_shared(db, job_id: str) -> None:
+    """Persist last-run in system_settings (shared across containers)."""
+    from sqlalchemy import select
+
+    from app.models.system import SystemSetting
+
+    record_run(job_id)
+    row = (
+        await db.execute(
+            select(SystemSetting).where(SystemSetting.key == "scheduler_last_runs")
+        )
+    ).scalar_one_or_none()
+    runs = dict(row.value) if row and isinstance(row.value, dict) else {}
+    runs[job_id] = _LAST_RUN[job_id].isoformat()
+    if row is None:
+        db.add(SystemSetting(key="scheduler_last_runs", value=runs))
+    else:
+        row.value = runs
+    await db.commit()
+
+
+async def load_shared_runs(db) -> dict:
+    from sqlalchemy import select
+
+    from app.models.system import SystemSetting
+
+    row = (
+        await db.execute(
+            select(SystemSetting).where(SystemSetting.key == "scheduler_last_runs")
+        )
+    ).scalar_one_or_none()
+    if row and isinstance(row.value, dict):
+        for job, at in row.value.items():
+            try:
+                _LAST_RUN[job] = datetime.fromisoformat(at)
+            except (TypeError, ValueError):
+                continue
+    return last_runs()

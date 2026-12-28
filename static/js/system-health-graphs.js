@@ -129,6 +129,11 @@
         }
         if (unavailableEl) unavailableEl.hidden = true;
         destroyCharts();
+        var anyData = Object.keys(byComponent).some(function (k) { return byComponent[k] && byComponent[k].buckets && byComponent[k].buckets.length; });
+        var grid = document.querySelector('.health-graphs__grid');
+        if (grid) grid.style.display = anyData ? '' : 'none';
+        if (emptyEl) emptyEl.hidden = anyData;
+        if (!anyData) return;
 
         var dbBuckets = (byComponent.db && byComponent.db.buckets) || [];
         var labels = dbBuckets.map(function (bucket) { return bucketLabel(bucket.bucket_start, range); });

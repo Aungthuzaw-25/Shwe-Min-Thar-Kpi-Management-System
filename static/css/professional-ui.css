@@ -744,3 +744,16 @@ body.app-shell .app-topbar span {
     body.app-shell .app-topbar { flex-wrap: wrap; height: auto; row-gap: 6px; padding-bottom: 8px; }
     body.app-shell .app-topbar__actions { flex-wrap: wrap; justify-content: flex-end; }
 }
+
+.toggle-host{position:fixed;top:16px;right:16px;z-index:60;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 32px)}
+.toggle-host .lang-toggle-btn{margin-left:0}
+.app-topbar__actions{flex-wrap:wrap;row-gap:6px}
+
+@media (max-width:600px){.toggle-host{top:72px}}
+.lang-toggle-btn .lang-toggle-my{line-height:1.5;padding-top:4px;padding-bottom:4px}
+.lang-toggle-btn{min-height:44px;overflow:visible}
+.lang-toggle-btn .lang-toggle-en,.lang-toggle-btn .lang-toggle-my,.lang-toggle-btn .mode-toggle-light,.lang-toggle-btn .mode-toggle-dark{display:flex;align-items:center;justify-content:center;min-height:36px;overflow:visible}
+.lang-toggle-btn .lang-toggle-my{font-family:"Noto Sans Myanmar",sans-serif;font-size:14px;line-height:1.9;padding-top:6px;padding-bottom:6px}
+.lang-toggle-btn .lang-toggle-my{width:84px;min-width:84px}
+.lang-toggle-btn .lang-toggle-en{width:56px;min-width:56px}
+@media (max-width:900px){.lang-toggle-btn .lang-toggle-my{width:72px;min-width:72px}.lang-toggle-btn .lang-toggle-en{width:48px;min-width:48px}}

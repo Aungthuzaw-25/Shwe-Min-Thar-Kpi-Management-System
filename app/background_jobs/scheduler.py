@@ -49,6 +49,9 @@ async def _run_with_lock(job_name, job):
             return
         try:
             await job()
+            from app.modules.system.scheduler_liveness import record_run_shared
+
+            await record_run_shared(db, job_name)
         finally:
             await db.execute(
                 text("SELECT pg_advisory_unlock(:lock_key)"),

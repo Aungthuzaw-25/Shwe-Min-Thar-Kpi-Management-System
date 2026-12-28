@@ -1838,14 +1838,19 @@ async def set_user_leave(user_id: UUID, payload: UserLeaveRequest, db: AsyncSess
     
     user.is_on_leave = payload.is_on_leave
     if user.is_on_leave:
-        if not payload.leave_start_date or not payload.leave_end_date:
+        _dates = sorted(payload.leave_dates or [])
+        _start = payload.leave_start_date or (_dates[0] if _dates else None)
+        _end = payload.leave_end_date or (_dates[-1] if _dates else None)
+        if not _start or not _end:
             raise HTTPException(status_code=400, detail="Start and End dates are required when setting leave.")
-        user.leave_start_date = payload.leave_start_date.replace(tzinfo=None)
-        user.leave_end_date = payload.leave_end_date.replace(tzinfo=None)
+        user.leave_start_date = _start.replace(tzinfo=None)
+        user.leave_end_date = _end.replace(tzinfo=None)
+        user.leave_dates = [d.date().isoformat() for d in _dates]
         user.delegated_to_id = payload.delegated_to_id
     else:
         user.leave_start_date = None
         user.leave_end_date = None
+        user.leave_dates = []
         user.delegated_to_id = None
         
     db.add(user)

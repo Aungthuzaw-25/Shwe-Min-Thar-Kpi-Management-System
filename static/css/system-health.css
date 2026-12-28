@@ -241,3 +241,10 @@
 .health-job--fail{color:#b91c1c;font-weight:700}
 html[data-theme='dark'] .health-job--fail,body.dark .health-job--fail{color:#fca5a5}
 .health-job--fail,.health-job--fail strong{color:#b91c1c!important}
+
+.health-range{background:#eef2f7;border:1px solid #cbd5e1}
+.health-range__button{border:1px solid transparent;color:#334155;font-size:.875rem}
+.health-range__button--active{background:#DBEAFE!important;color:#0A1931!important;border-color:#93c5fd;box-shadow:none}
+.health-grid,.health-graphs__grid{gap:16px!important}
+.health-card,.health-chart-card{box-shadow:none!important}
+.health-graphs__empty{font-size:1rem;color:#334155}

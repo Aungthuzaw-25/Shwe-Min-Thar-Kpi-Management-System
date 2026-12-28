@@ -239,3 +239,5 @@ html[data-mode="dark"] body.app-shell [class*="surface"] {
     background-image: none !important;
     color: #f8fafc !important;
 }
+
+.toggle-host .lang-toggle-btn{color:#ffffff;background:rgba(10,25,49,.55)}

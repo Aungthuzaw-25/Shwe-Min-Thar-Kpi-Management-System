@@ -1183,14 +1183,13 @@
     btn.addEventListener("click", function () {
       setLang(lang === "my" ? "en" : "my");
     });
-    btn.dataset.onDark = host === document.body ? "0" : "1";
+    btn.dataset.onDark = "1";
     if (host === document.body) {
-      btn.style.position = "fixed";
-      btn.style.top = "16px";
-      btn.style.right = "16px";
-      btn.style.zIndex = "60";
-    }
-    host.appendChild(btn);
+      var wrap = document.createElement("div");
+      wrap.className = "toggle-host";
+      document.body.appendChild(wrap);
+      wrap.appendChild(btn);
+    } else host.appendChild(btn);
     paintToggle(btn);
   }
 
@@ -1232,13 +1231,9 @@
       try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* ignore */ }
       paintMode(btn);
     });
-    if (host === document.body) {
-      btn.style.position = "fixed";
-      btn.style.top = "16px";
-      btn.style.right = "190px";
-      btn.style.zIndex = "60";
-    }
-    host.appendChild(btn);
+    var wrap2 = document.querySelector(".toggle-host");
+    if (host === document.body && wrap2) wrap2.insertBefore(btn, wrap2.firstChild);
+    else host.appendChild(btn);
     paintMode(btn);
   }
 
