@@ -16,9 +16,9 @@ def classify_rows(incoming: dict, existing: dict) -> dict:
     for email, fields in incoming.items():
         old = existing.get(email)
         if old is None:
-            new_rows.append(email)
+            new_rows.append({"email": email, "values": fields})
         elif all(old.get(f) == v for f, v in fields.items()):
-            identical.append(email)
+            identical.append({"email": email, "values": fields})
         else:
             diffs = [
                 {"email": email, "field": f, "old": old.get(f), "new": v}
