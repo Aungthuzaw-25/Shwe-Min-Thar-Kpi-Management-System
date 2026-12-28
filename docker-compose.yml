@@ -9,6 +9,11 @@ services:
       - PORT=8000
       - ENV=production
       - REDIS_URL=redis://redis:6379/0
+      # Literal on purpose (like REDIS_URL above and the QA compose):
+      # this stack always uses the bundled minio service. A .env value
+      # of http://localhost:9000 would point inside the api container
+      # itself and silently break storage; environment beats env_file.
+      - S3_ENDPOINT=http://minio:9000
       - ENABLE_SCHEDULER=true
       - RUN_SCHEDULER=false
       - SKIP_DATABASE_SEED=true
@@ -28,7 +33,9 @@ services:
       PORT: 3000
       ENV: production
       API_BASE_URL: http://api:8000
-      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      # Literal, not ${S3_ENDPOINT:-...}: interpolation reads .env, so a
+      # localhost value there would still win. See api service comment.
+      S3_ENDPOINT: http://minio:9000
       TIMEZONE: ${TIMEZONE:-Asia/Yangon}
     depends_on:
       api:
@@ -59,6 +66,9 @@ services:
       - ENABLE_SCHEDULER=true
       - RUN_SCHEDULER=true
       - REDIS_URL=redis://redis:6379/0
+      # Same literal override as api: upload pickup reads S3 from here,
+      # and a .env localhost endpoint would break it silently.
+      - S3_ENDPOINT=http://minio:9000
       - SKIP_DATABASE_SEED=true
       - SKIP_DATABASE_MIGRATIONS=true
       - ENABLE_BATCH_NOTIFICATIONS=false
