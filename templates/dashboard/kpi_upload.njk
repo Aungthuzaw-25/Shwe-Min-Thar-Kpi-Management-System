@@ -160,7 +160,7 @@
 
     // 🌟 GLOBAL HTML ESCAPE FUNCTION
     function escapeHTML(str) {
-        if (str === null || str === undefined) return "";
+        if (str === null || str === undefined) return ""; if (typeof str === "object") str = str.message || str.name || str.label || "";
         return str.toString()
             .replaceAll("&", "&amp;")
             .replaceAll("<", "&lt;")
@@ -612,7 +612,7 @@
         const formData = new FormData();
         formData.append('file', selectedFile);
         formData.append('period_id', periodId);
-        formData.append('preview_hash', window.__previewHash);
+        if (window.__previewHash) formData.append('preview_hash', window.__previewHash);
 
         try {
             const response = await fetch('/api/v1/kpi-uploads/monthly-data', {
