@@ -257,6 +257,7 @@
                         <option value="">-- Select Category --</option>
                     </select>
                 </div>
+                <div class="mb-4 sm:mb-5"><label for="selfFrequency" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Repeat</label><select id="selfFrequency" class="w-full bg-white border border-slate-300 p-2.5 sm:p-3.5 rounded-xl text-xs sm:text-sm font-semibold"><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></div>
                 <div class="space-y-4 sm:space-y-5">
                     <div>
                         <label for="selfTaskTitle" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Task Title <span class="text-red-500">*</span></label>
@@ -314,6 +315,7 @@
                         <label for="assignDueDate" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Due Date <span class="text-red-500">*</span></label>
                         <input type="datetime-local" id="assignDueDate" required class="w-full bg-white border border-slate-300 p-2.5 sm:p-3.5 rounded-xl text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none shadow-sm cursor-pointer">
                     </div>
+<div><label for="assignFrequency" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">Repeat</label><select id="assignFrequency" class="w-full bg-white border border-slate-300 p-2.5 sm:p-3.5 rounded-xl text-xs sm:text-sm font-semibold"><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></div>
                     <div>
                         <label for="assignGracePeriod" class="block text-[10px] sm:text-xs font-black text-slate-700 mb-1.5 sm:mb-2 uppercase tracking-widest">နောက်ကျ ခွင့်ပြုရက် (Grace Days — due date ကျော်ပြီး ဒီရက်အတွင်း တင်ရင် late မဖြစ်) <span class="text-red-500">*</span></label>
                         <input type="number" id="assignGracePeriod" min="0" value="2" required class="w-full bg-white border border-slate-300 p-2.5 sm:p-3.5 rounded-xl text-xs sm:text-sm font-semibold focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none shadow-sm">
@@ -857,7 +859,8 @@
         const payload = {
             title: document.getElementById("selfTaskTitle").value.trim(),
             description: document.getElementById("selfTaskDesc").value.trim(),
-            category: document.getElementById("selfTaskCategory").value
+            category: document.getElementById("selfTaskCategory").value,
+            frequency: (document.getElementById("selfFrequency") || {}).value || "once"
         };
         let res;
         try {
@@ -909,7 +912,8 @@
                 title: document.getElementById("assignTaskTitle").value.trim(),
                 owner_id: document.getElementById("assigneeUser").value,
                 due_date: new Date(document.getElementById("assignDueDate").value).toISOString(),
-                grace_period_days: Number.parseInt(document.getElementById("assignGracePeriod").value)
+                grace_period_days: Number.parseInt(document.getElementById("assignGracePeriod").value),
+                frequency: document.getElementById("assignFrequency").value
             }]
         };
         try {

@@ -681,6 +681,11 @@ async def _create_bulk_task_item(
 ):
     task_data = item.model_dump(exclude_unset=True)
     task_data["category"] = payload.category
+    from app.modules.tasks.models.task import TaskFrequency
+
+    task_data["frequency"] = TaskFrequency(
+        str(task_data.get("frequency") or "once").upper()
+    )
     task_data["status"] = TaskStatus.DRAFT
     task_data["assigner_id"] = current_user.id
     owner_id = task_data.get("owner_id")

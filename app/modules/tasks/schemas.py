@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.tasks.models.task import TaskStatus
 
@@ -15,6 +15,12 @@ class TaskBase(BaseModel):
     description: str | None = None
     due_date: datetime | None = None
     grace_period_days: int | None = Field(0, ge=0, description="Assigned task အတွက်သာ အသုံးပြုမည်")
+    frequency: Literal["once", "daily", "weekly", "monthly", "yearly"] = "once"
+
+    @field_validator("frequency", mode="before")
+    @classmethod
+    def _lower_frequency(cls, value):
+        return str(getattr(value, "value", value)).lower() if value is not None else "once"
 
 class TaskCreate(TaskBase):
     owner_id: UUID | None = None
