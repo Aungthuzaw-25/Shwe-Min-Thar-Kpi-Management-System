@@ -877,8 +877,12 @@ async def collect_system_health(db: AsyncSession) -> dict:
         ],
     )
     components = dict(zip(names, results))
-    from app.modules.system.scheduler_liveness import scheduler_status
+    from app.modules.system.scheduler_liveness import load_shared_runs, scheduler_status
 
+    try:
+        await load_shared_runs(db)
+    except Exception:
+        pass
     _sched = scheduler_status()
     components["scheduler"] = {
         "status": _sched["status"],

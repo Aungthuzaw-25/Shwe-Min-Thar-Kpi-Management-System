@@ -2,6 +2,7 @@ import enum
 import uuid
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Column,
@@ -96,6 +97,12 @@ class User(BaseModel):
     is_on_leave = Column(Boolean, default=False)
     leave_start_date = Column(DateTime, nullable=True)
     leave_end_date = Column(DateTime, nullable=True)
+    # Exact leave dates: JSON list of ISO date strings
+    # (["2026-12-03", "2026-12-05"]) for non-contiguous leave,
+    # mirroring Off Day exact dates. NULL = legacy range-only
+    # leave (start/end); never backfilled by fabrication --
+    # Backend writes exact dates on the next set-leave.
+    leave_dates = Column(JSON, nullable=True)
 
     # Employment lifecycle: see UserStatus. Existing accounts are ACTIVE;
     # resigned_at records the leaving date for RESIGNED/TERMINATED.

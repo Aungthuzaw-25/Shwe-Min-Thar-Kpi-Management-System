@@ -230,7 +230,7 @@ def test_sa_summary_golden_body_and_count(world):
 
 def test_health_golden_body_and_count(world):
     body, count = _get(world, "/api/v1/system/health", world.sa)
-    assert count == 20, world.seen
+    assert count == 21, world.seen
     assert _normalize_health(body) == GOLDEN_HEALTH
 
 

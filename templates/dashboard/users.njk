@@ -101,10 +101,15 @@
   <section class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
     <h3 class="font-extrabold">Leave</h3>
     <label class="text-sm font-bold flex flex-col gap-1 mt-2">User
-      <select id="leaveUser" class="border rounded-lg px-3 py-2 text-sm"></select></label>
-    <div class="grid grid-cols-2 gap-3 mt-3">
-      <label class="text-sm font-bold flex flex-col gap-1">Start date<input type="date" id="leaveStart" class="border rounded-lg px-3 py-2 text-sm"></label>
-      <label class="text-sm font-bold flex flex-col gap-1">End date<input type="date" id="leaveEnd" class="border rounded-lg px-3 py-2 text-sm"></label>
+      <select id="leaveUser" class="border rounded-lg px-3 py-2 text-sm" disabled><option value="{{ user_id }}" selected>{{ user_name }} ({{ user_role }})</option></select></label>
+    <div class="mt-3">
+      <button type="button" id="leaveCalOpen" class="border rounded-xl px-4 py-2.5 text-sm font-black">📅 Select leave dates</button>
+      <div id="leaveDates" class="text-sm mt-2 font-bold">No dates selected</div>
+      <div id="leaveCal" hidden class="mt-3 border rounded-2xl p-4">
+        <div class="flex justify-between items-center"><button type="button" id="leaveCalPrev" class="font-black px-3 py-2">‹</button><strong id="leaveCalTitle"></strong><button type="button" id="leaveCalNext" class="font-black px-3 py-2">›</button></div>
+        <div id="leaveCalGrid" class="grid grid-cols-7 gap-1 mt-2"></div>
+        <button type="button" id="leaveCalDone" class="mt-3 bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-black">Done</button>
+      </div>
     </div>
     <label class="text-sm font-bold flex flex-col gap-1 mt-3">Delegate to (optional)
       <select id="leaveDelegate" class="border rounded-lg px-3 py-2 text-sm"><option value="">No delegate</option></select></label>
@@ -414,16 +419,19 @@
         if (a.dataset.key === key) return;
         const va=a.value, vb=b.value;
         const make=(sel,first)=>{ sel.replaceChildren(); if(first){const o=document.createElement('option');o.value='';o.textContent='No delegate';sel.appendChild(o);} allUsers.forEach(u=>{const o=document.createElement('option');o.value=u.id;o.textContent=((u.first_name||'')+' '+(u.last_name||'')).trim()+' ('+(u.email||'')+')';sel.appendChild(o);}); };
-        make(a,false); make(b,true); a.dataset.key=key;
+        make(a,false); make(b,true); const own=document.body.dataset.userId; if(own){a.value=own; a.disabled=true; [...a.options].forEach(o=>{if(o.value!==own)o.remove();});} a.dataset.key=key;
         if (va) a.value=va; b.value=vb;
     }
+    const leaveSel=new Set(); let leaveMonth=new Date(); leaveMonth.setDate(1);
+    function renderLeaveCal(){ const g=document.getElementById('leaveCalGrid'); if(!g) return; document.getElementById('leaveCalTitle').textContent=leaveMonth.toLocaleString('en',{month:'long',year:'numeric'}); g.replaceChildren(); const first=new Date(leaveMonth.getFullYear(),leaveMonth.getMonth(),1), days=new Date(leaveMonth.getFullYear(),leaveMonth.getMonth()+1,0).getDate(); for(let i=0;i<first.getDay();i++) g.appendChild(document.createElement('span')); for(let d=1;d<=days;d++){ const iso=leaveMonth.getFullYear()+'-'+String(leaveMonth.getMonth()+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'); const btn=document.createElement('button'); btn.type='button'; btn.textContent=d; btn.className='py-2 rounded-lg text-sm font-bold '+(leaveSel.has(iso)?'bg-blue-700 text-white':'border'); btn.onclick=e=>{e.preventDefault();e.stopPropagation(); leaveSel.has(iso)?leaveSel.delete(iso):leaveSel.add(iso); renderLeaveCal();}; g.appendChild(btn);} const sorted=[...leaveSel].sort(); document.getElementById('leaveDates').textContent=sorted.length?sorted.join(', '):'No dates selected'; }
+    document.addEventListener('DOMContentLoaded',()=>{ const o=document.getElementById('leaveCalOpen'); if(o)o.onclick=e=>{e.preventDefault();document.getElementById('leaveCal').hidden=false;renderLeaveCal();}; const dn=document.getElementById('leaveCalDone'); if(dn)dn.onclick=()=>{document.getElementById('leaveCal').hidden=true;}; const pv=document.getElementById('leaveCalPrev'), nx=document.getElementById('leaveCalNext'); if(pv)pv.onclick=()=>{leaveMonth.setMonth(leaveMonth.getMonth()-1);renderLeaveCal();}; if(nx)nx.onclick=()=>{leaveMonth.setMonth(leaveMonth.getMonth()+1);renderLeaveCal();}; });
     async function setLeave(on) {
         const id = document.getElementById('leaveUser').value;
         const box = document.getElementById('leaveResult');
         if (!id) { box.textContent = 'Select a user first.'; return; }
         const body = {is_on_leave: on,
-          leave_start_date: on ? document.getElementById('leaveStart').value || null : null,
-          leave_end_date: on ? document.getElementById('leaveEnd').value || null : null,
+          leave_start_date: on ? ([...leaveSel].sort()[0] || null) : null,
+          leave_end_date: on ? ([...leaveSel].sort().slice(-1)[0] || null) : null, leave_dates: on ? [...leaveSel].sort() : [],
           delegated_to_id: on ? document.getElementById('leaveDelegate').value || null : null};
         if (on && (!body.leave_start_date || !body.leave_end_date)) { box.textContent = 'Select start and end dates first.'; return; }
         const res = await fetch('/api/v1/users/' + id + '/set-leave', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});

@@ -115,6 +115,7 @@ class UserLeaveRequest(BaseModel):
     leave_start_date: datetime | None = None
     leave_end_date: datetime | None = None
     delegated_to_id: UUID | None = None
+    leave_dates: list[datetime] = []
 
 class UserOffboardRequest(BaseModel):
     """Departure (or suspension) of an employee.
