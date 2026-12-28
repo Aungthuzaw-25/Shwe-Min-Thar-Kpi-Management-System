@@ -14,7 +14,7 @@ from app.modules.kpi.overachievement import flush_pending_notifications
 
 # 🌟 FIX: Updated import to use the refactored module-level function
 from app.modules.notifications.repo import create_notification
-from app.modules.tasks.models.task import Task, TaskStatus
+from app.modules.tasks.models.task import TaskFrequency, Task, TaskStatus
 from app.modules.tasks.models.task_review import TaskReview
 from app.modules.tasks.schemas import TaskCreate, TaskReviewInput
 from app.modules.users.models import Role, User, UserPermissionOverride
@@ -104,7 +104,8 @@ async def create_task(db: AsyncSession, task_in: TaskCreate, current_user_id: UU
             # Own daily task: no due date, no late penalty (design).
             due_date=None,
             owner_id=current_user_id,
-            assigner_id=current_user_id
+            assigner_id=current_user_id,
+            frequency=TaskFrequency(task_in.frequency.upper()),
         )
         db.add(new_task)
         if hasattr(db, "flush"):
