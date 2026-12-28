@@ -16,7 +16,7 @@ from app.modules.kpi.upload_contract import EMPLOYEE_HEADERS
 
 HEADER_FILL = PatternFill("solid", fgColor="1F3864")
 HEADER_FONT = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-HEADER_ALIGNMENT = Alignment(horizontal="center", vertical="center")
+HEADER_ALIGNMENT = Alignment(horizontal="center", vertical="center", wrap_text=True)
 METADATA_FILL = PatternFill("solid", fgColor="D9D9D9")
 BAND_FILL = PatternFill("solid", fgColor="EAF0F7")
 THIN_SIDE = Side(style="thin", color="BFBFBF")
@@ -81,6 +81,7 @@ def _style_data_sheet(worksheet, contract) -> None:
                 cell.number_format = METRIC_NUMBER_FORMAT
                 if row_index % 2 == 0:
                     cell.fill = BAND_FILL
+    worksheet.row_dimensions[1].height = 36
     worksheet.freeze_panes = "A2"
     worksheet.auto_filter.ref = worksheet.dimensions
     _fit_column_widths(worksheet, contract.headers)

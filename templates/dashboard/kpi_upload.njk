@@ -312,13 +312,12 @@
         if (downloadController) { downloadController.abort(); return; }
         const periodId = periodSelect.value;
         if (!periodId) {
-            showToast("Select an evaluation period first.", "error");
+            showToast((document.documentElement.lang === 'my' ? 'အကဲဖြတ်ကာလ အရင် ရွေးပါ။' : 'Select an evaluation period first.'), "error");
             return;
         }
         const originalLabel = btn ? btn.innerHTML : '';
         downloadController = new AbortController();
-        if (btn) btn.innerHTML = 'Preparing template… tap to cancel / Template ပြင်ဆင်နေသည်… ရပ်ရန် နှိပ်ပါ';
-        showToast("Preparing template… please wait.", "success");
+        if (btn) btn.textContent = (document.documentElement.lang === 'my' ? 'ဒေါင်းလုပ် ပယ်ဖျက်မယ်' : 'Cancel download');
         try {
             const offDays = Array.from(document.querySelectorAll('.off-day-chip')).map((c) => c.dataset.date).join(',');
             const response = await fetch(`/api/v1/kpi-uploads/export-template?period_id=${encodeURIComponent(periodId)}&off_days=${encodeURIComponent(offDays)}`, {
@@ -354,13 +353,13 @@
             a.click();
             a.remove();
             window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
-            showToast("Template downloaded successfully!", "success");
+            showToast((document.documentElement.lang === 'my' ? 'Template ဒေါင်းလုပ်ပြီးပါပြီ။' : 'Template downloaded successfully!'), "success");
         } catch (error) {
-            if (error && error.name === 'AbortError') showToast('Download cancelled.', 'error');
+            if (error && error.name === 'AbortError') showToast((document.documentElement.lang === 'my' ? 'ဒေါင်းလုပ် ပယ်ဖျက်ပြီးပါပြီ။' : 'Download cancelled.'), 'error');
             else showToast("Could not connect to the server to download the template. Please try again.", "error");
         } finally {
             downloadController = null;
-            if (btn) { btn.disabled = false; btn.innerHTML = originalLabel; }
+            if (btn) { btn.disabled = false; btn.textContent = (document.documentElement.lang === 'my' ? 'Template ဒေါင်းလုပ်ဆွဲမယ်' : 'Download Template'); }
         }
     }
 
@@ -555,9 +554,9 @@
 
     async function runImportPreview(periodId) {
         const box = document.getElementById('previewBox');
-        if (!periodId) { showToast('Select an evaluation period first.', 'error'); return; }
+        if (!periodId) { showToast((document.documentElement.lang === 'my' ? 'အကဲဖြတ်ကာလ အရင် ရွေးပါ။' : 'Select an evaluation period first.'), 'error'); return; }
         const fileToSend = selectedFile || (fileInput.files && fileInput.files[0]) || null;
-        if (!fileToSend) { box.classList.remove('hidden'); box.innerHTML = '<p class="text-sm font-bold text-red-700">Please choose the Excel file first. / Excel file ကို အရင် ရွေးပါ။</p>'; return; }
+        if (!fileToSend) { showToast((document.documentElement.lang === 'my' ? 'ဖိုင် အရင် ရွေးပါ။' : 'Select a file first.'), 'error'); return; }
         selectedFile = fileToSend;
         const fd = new FormData(); fd.append('file', fileToSend); fd.append('period_id', periodId);
         const res = await fetch('/api/v1/kpi-uploads/monthly-data/preview', {method:'POST', body: fd});
@@ -597,8 +596,8 @@
     }
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if (!periodSelect.value) { showToast('Select an evaluation period first.', 'error'); return; }
-        if (!selectedFile) { showToast('Select a file first.', 'error'); return; }
+        if (!periodSelect.value) { showToast((document.documentElement.lang === 'my' ? 'အကဲဖြတ်ကာလ အရင် ရွေးပါ။' : 'Select an evaluation period first.'), 'error'); return; }
+        if (!selectedFile) { showToast((document.documentElement.lang === 'my' ? 'ဖိုင် အရင် ရွေးပါ။' : 'Select a file first.'), 'error'); return; }
 
         const periodId = periodSelect.value;
         if (!window.__previewHash) { await runImportPreview(periodId); return; }
