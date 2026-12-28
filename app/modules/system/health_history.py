@@ -23,6 +23,8 @@ def record_snapshot(health: dict) -> None:
     normalized = {}
     for key, comp in components.items():
         normalized[key] = comp.model_dump() if hasattr(comp, "model_dump") else dict(comp)
+    if health.get("overall"):
+        normalized["overall"] = {"status": health["overall"]}
     _SNAPSHOTS.append({"checked_at": now, "components": normalized})
 
 
@@ -43,6 +45,14 @@ def history(component: str, range_name: str = "24h") -> dict:
                 "bucket_start": snap["checked_at"].isoformat(),
                 "status": comp.get("status", "disabled"),
                 "latency_avg_ms": comp.get("latency_ms"),
+                "gauges": {
+                    "pool_checked_out_pct": ((snap["components"].get("db") or {}).get("details", {}).get("pool") or {}).get("checked_out_pct"),
+                    "last_1h_total": ((snap["components"].get("data_flow") or {}).get("details", {}).get("last_1h") or {}).get("total"),
+                    "last_24h_total": ((snap["components"].get("data_flow") or {}).get("details", {}).get("last_24h") or {}).get("total"),
+                    "active_sessions": (snap["components"].get("user_activity") or {}).get("details", {}).get("active_sessions"),
+                    "logins_24h": (snap["components"].get("user_activity") or {}).get("details", {}).get("logins_24h"),
+                    "active_users_24h": (snap["components"].get("user_activity") or {}).get("details", {}).get("active_users_24h"),
+                },
             }
         )
     return {"component": component, "range": range_name, "buckets": buckets}

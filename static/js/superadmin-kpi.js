@@ -308,7 +308,7 @@ const API_BASE = "/api/v1/kpi";
         try {
             const res = await fetch(`${DEPARTMENTS_API}?is_active=true`);
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
             if (!res.ok) throw new Error(`Department request failed (${res.status})`);
             const depts = await res.json();
             const select = document.getElementById("fDepartment");
@@ -342,7 +342,7 @@ const API_BASE = "/api/v1/kpi";
             let skip = 0;
             for (;;) {
                 const res = await fetch(`${API_BASE}/periods?skip=${skip}&limit=100`);
-                if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+                if (res.status === 401) { window.location.href = '/auth/login'; return; }
                 if (!res.ok) throw new Error(`Periods request failed (${res.status})`);
                 const page = await res.json();
                 if (!Array.isArray(page)) throw new Error("Periods response must be an array.");
@@ -432,7 +432,7 @@ const API_BASE = "/api/v1/kpi";
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ period_ids: periodIds })
             });
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
             if (res.ok) {
                 showToast("Formula revived with its new periods.", "success");
                 closeFormulasModal();
@@ -452,7 +452,7 @@ const API_BASE = "/api/v1/kpi";
         if (!confirmed) return;
         try {
             const res = await fetch(`${API_BASE}/formulas/${id}/close`, { method: "POST" });
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
             if (res.ok) {
                 showToast("Formula closed. Its rules are kept for later reuse.", "success");
                 loadDepartmentKPIs();
@@ -494,7 +494,7 @@ const API_BASE = "/api/v1/kpi";
         try {
             const formRes = await fetch(`${API_BASE}/formulas`);
             // 🛡️ AUTH FIX
-            if (formRes.status === 401 || formRes.status === 403) {
+            if (formRes.status === 401) {
                 container.innerHTML = '<div class="col-span-full py-12 text-center text-red-600" role="alert">Your session has expired. Redirecting to sign in.</div>';
                 rendered = true;
                 window.location.href = '/auth/login';
@@ -586,7 +586,7 @@ const API_BASE = "/api/v1/kpi";
                 const categoryListHtml = (formula.categories || []).map(c => `
                     <div class="text-[10px] sm:text-xs kg-formula-category-row">
                         <span class="text-slate-700 font-semibold kg-formula-category-name" title="${escapeHTML(c.name)}">${escapeHTML(c.name)}</span>
-                        <span class="text-blue-900 bg-blue-50 ring-1 ring-blue-100/50 kg-formula-category-weight">${(c.weight*100).toFixed(0)}%</span>
+                        <span class="text-blue-900 bg-blue-50 ring-1 ring-blue-100/50 kg-formula-category-weight">${((Number(c.weight)||0)*100).toFixed(0)}%</span>
                     </div>
                 `).join('');
 
@@ -654,7 +654,7 @@ const API_BASE = "/api/v1/kpi";
 
             const res = await fetch(`${API_BASE}/formulas/${id}/${action}`, { method: "POST" });
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
 
             if(res.ok) {
                 showToast(`Formula state successfully changed.`, "success");
@@ -672,7 +672,7 @@ const API_BASE = "/api/v1/kpi";
         try {
             const res = await fetch(`${API_BASE}/formulas/${id}`, { method: "DELETE" });
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
 
             if(res.ok) {
                 showToast("Formula permanently deleted.", "success");
@@ -697,7 +697,7 @@ const API_BASE = "/api/v1/kpi";
         try {
             const res = await fetch(`/api/v1/positions/department/${deptId}`);
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
 
             if (res.ok) {
                 const positions = await res.json();
@@ -1126,7 +1126,7 @@ const API_BASE = "/api/v1/kpi";
         const rawName = catData && catData.name ? catData.name : "";
         const isTimeliness = isSystemTimelinessCategoryName(rawName);
         const nameVal = escapeHTML(isTimeliness ? 'အချိန်မီတင်ပြခြင်း' : rawName);
-        const weightVal = catData && catData.weight ? (Number.parseFloat(catData.weight) * 100).toFixed(0) : "";
+        const weightVal = catData && catData.weight != null ? (Number.parseFloat(catData.weight) * 100).toFixed(0) : "";
         const typeVal = catData && catData.evaluation_type ? escapeHTML(catData.evaluation_type) : "DEDUCTION";
 
         const removeButtonHtml = isTimeliness ? '' : `
@@ -1554,7 +1554,7 @@ const API_BASE = "/api/v1/kpi";
                 body: JSON.stringify(payload)
             });
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
 
             if (res.ok) {
                 showToast(`Formula ${fId ? 'updated' : 'deployed'} successfully!`, "success");
@@ -1598,7 +1598,7 @@ const API_BASE = "/api/v1/kpi";
         try {
             const res = await fetch(`${API_BASE}/dashboard/ranking?period_type=MONTHLY&limit=50`);
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) {
+            if (res.status === 401) {
                 tbody.innerHTML = '<tr><td colspan="6" class="p-10 text-center text-red-600" role="alert">Your session has expired. Redirecting to sign in.</td></tr>';
                 window.location.href = '/auth/login';
                 return;
@@ -1723,7 +1723,7 @@ const API_BASE = "/api/v1/kpi";
                 body: JSON.stringify(payload)
             });
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
 
             if(res.ok) {
                 showToast("Action logged and applied successfully.", "success");
@@ -1744,7 +1744,7 @@ const API_BASE = "/api/v1/kpi";
                 body: JSON.stringify({ is_frozen: freezeState })
             });
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
 
             if(res.ok) {
                 showToast("Record status updated.", "success");
@@ -1771,7 +1771,7 @@ const API_BASE = "/api/v1/kpi";
             ]);
 
             // 🛡️ AUTH FIX
-            if (deptRes.status === 401 || setRes.status === 401 || deptRes.status === 403) { window.location.href = '/auth/login'; return; }
+            if (deptRes.status === 401 || setRes.status === 401) { window.location.href = '/auth/login'; return; }
 
             const depts = await deptRes.json();
             const settings = await setRes.json();
@@ -1833,7 +1833,7 @@ const API_BASE = "/api/v1/kpi";
                 body: JSON.stringify(payload)
             });
             // 🛡️ AUTH FIX
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
 
             if (res.ok) {
                 showToast("Tracking configuration applied.", "success");

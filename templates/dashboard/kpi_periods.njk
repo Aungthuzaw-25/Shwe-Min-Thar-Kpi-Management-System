@@ -289,7 +289,7 @@
                 body: JSON.stringify({ start_date: startIso, end_date: endIso })
             });
             // 🌟 SECURITY FIX: Handle 401/403
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
 
             if (res.ok) {
                 SubmitKey.clear('kpi-calculate-custom');
@@ -349,7 +349,7 @@
             while (true) {
                 res = await fetchWithTimeout(`/api/v1/kpi/periods?year=${selectedPeriodYear}&limit=100&skip=${skip}`);
                 // 🌟 SECURITY FIX: Handle 401/403
-                if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+                if (res.status === 401) { window.location.href = '/auth/login'; return; }
                 if (!res.ok) break;
                 const page = await res.json();
                 collected.push(...page);
@@ -466,7 +466,7 @@
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
             });
             // 🌟 SECURITY FIX: Handle 401/403
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
             
             if (res.ok) {
                 if (window.__periodDraft) window.__periodDraft.clear();
@@ -510,7 +510,7 @@
         try {
             const res = await fetch(`/api/v1/kpi/periods/${periodId}/status?new_status=${newStatus}${reasonQuery}`, { method: 'PUT' });
             // 🌟 SECURITY FIX: Handle 401/403
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
             
             if (res.ok) {
                 showToast(`Cycle status successfully changed to ${newStatus}.`, "success"); 
@@ -531,7 +531,7 @@
         try {
             const res = await fetch(`/api/v1/kpi/periods/${periodId}`, { method: 'DELETE' });
             // 🌟 SECURITY FIX: Handle 401/403
-            if (res.status === 401 || res.status === 403) { window.location.href = '/auth/login'; return; }
+            if (res.status === 401) { window.location.href = '/auth/login'; return; }
             
             if (res.ok) {
                 showToast("Draft period successfully deleted.", "success");

@@ -47,7 +47,7 @@ async function loadNotificationHistory(page = 1) {
     container.innerHTML = '<div class="p-10 text-center text-slate-400 text-sm">Loading notifications...</div>';
     try {
         const [response, unreadResponse] = await Promise.all([
-            fetchWithTimeout(`/api/v1/notifications?skip=${(page - 1) * pageSize}&limit=${pageSize}`),
+            fetchWithTimeout(`/api/v1/notifications?skip=${(page - 1) * pageSize}&limit=${pageSize + 1}`),
             fetchWithTimeout("/api/v1/notifications/unread-count")
         ]);
         if (response.status === 401) {
@@ -55,12 +55,12 @@ async function loadNotificationHistory(page = 1) {
             return;
         }
         if (!response.ok) throw new Error(await window.readServerError(response));
-        const items = await response.json();
-        const unread = unreadResponse.ok ? (await unreadResponse.json()).count : 0;
+        const payload = await response.json(); const allItems = Array.isArray(payload) ? payload : (payload.items || payload.notifications || payload.data || []); const hasNext = allItems.length > pageSize; const items = allItems.slice(0, pageSize);
+        const unreadPayload = unreadResponse.ok ? await unreadResponse.json() : {}; const unread = unreadPayload.count ?? unreadPayload.unread_count ?? unreadPayload.unread ?? 0;
         document.getElementById("unreadSummary").textContent = `${unread} unread`;
-        document.getElementById("pageSummary").textContent = `Page ${page}`;
+        document.getElementById("pageSummary").textContent = items.length ? `Showing ${(page-1)*pageSize+1}–${(page-1)*pageSize+items.length}` : `Page ${page}`;
         document.getElementById("previousPage").disabled = page === 1;
-        document.getElementById("nextPage").disabled = items.length < pageSize;
+        document.getElementById("nextPage").disabled = !hasNext;
         if (!items.length) {
             container.innerHTML = '<div class="p-14 text-center text-slate-400 text-sm"><div class="text-3xl mb-3">✓</div><div class="font-bold text-slate-600">No notifications</div><div class="mt-1">You are all caught up.</div></div>';
             return;
