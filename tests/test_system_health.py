@@ -151,7 +151,7 @@ def test_health_all_ok_and_disabled_excluded(world):
     assert body["overall"] == "OK"
     assert set(body["components"]) == {
         "db", "data_integrity", "data_flow", "security",
-        "user_activity", "minio", "redis",
+        "user_activity", "minio", "redis", "scheduler",
     }
     assert body["components"]["db"]["status"] == "OK"
     assert body["components"]["data_integrity"]["status"] == "OK"

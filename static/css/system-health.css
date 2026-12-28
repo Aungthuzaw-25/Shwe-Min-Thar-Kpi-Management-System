@@ -237,3 +237,7 @@
 .health-chart-card { padding: 1.25rem; border-radius: 1rem; }
 .health-graphs__empty { padding: 2rem; text-align: center; font-weight: 700; }
 [data-range] { min-height: 44px; padding: .5rem 1rem; border-radius: 999px; font-weight: 800; }
+
+.health-job--fail{color:#b91c1c;font-weight:700}
+html[data-theme='dark'] .health-job--fail,body.dark .health-job--fail{color:#fca5a5}
+.health-job--fail,.health-job--fail strong{color:#b91c1c!important}

@@ -39,8 +39,8 @@ describe("System Health page (Super Admin only)", () => {
     expect(script).toContain("setInterval(fetchHealth, POLL_MS)");
   });
 
-  it("covers all seven backend components in order", () => {
-    for (const key of ["db", "data_integrity", "data_flow", "security", "user_activity", "minio", "redis"]) {
+  it("covers all eight backend components in order", () => {
+    for (const key of ["db", "data_integrity", "data_flow", "security", "user_activity", "minio", "redis", "scheduler"]) {
       expect(script).toContain(`key: '${key}'`);
     }
   });
