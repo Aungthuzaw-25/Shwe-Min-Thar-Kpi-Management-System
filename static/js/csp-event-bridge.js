@@ -202,7 +202,6 @@
         "toggleSelectAll",
         "toggleSelectAllUsers",
         "toggleUserFilters",
-        "runBulkImport",
         "setLeave",
         "toggleUserMenu",
         "toggleUserSelection",

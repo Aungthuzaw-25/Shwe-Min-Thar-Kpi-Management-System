@@ -90,16 +90,9 @@
 </header>
 
 <!-- BULK IMPORT + LEAVE (Zenn 2026-12-27) -->
-<div class="mx-4 sm:mx-6 md:mx-8 mb-4 grid gap-4 md:grid-cols-2">
-  <section class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
-    <h3 class="font-extrabold">Bulk Import Users</h3>
-    <p class="text-sm mt-1">CSV columns: email, first_name, last_name, role. Valid rows are created; incorrect rows are reported.</p>
-    <input type="file" id="bulkImportFile" accept=".csv" class="mt-3 text-sm">
-    <button type="button" onclick="runBulkImport()" class="mt-3 bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-black">Import CSV</button>
-    <div id="bulkImportResult" class="text-sm mt-3"></div>
-  </section>
-  <section class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
-    <h3 class="font-extrabold">Leave</h3>
+<div class="mx-4 sm:mx-6 md:mx-8 mb-4">
+  <section class="bg-white/80 border border-gray-200 rounded-3xl p-6 shadow-lg backdrop-blur">
+    <h3 class="font-extrabold text-lg">Leave</h3><p class="text-sm mt-1">Set your own leave dates and delegate.</p>
     <label class="text-sm font-bold flex flex-col gap-1 mt-2">User
       <select id="leaveUser" class="border rounded-lg px-3 py-2 text-sm" disabled><option value="{{ user_id }}" selected>{{ user_name }} ({{ user_role }})</option></select></label>
     <div class="mt-3">
@@ -122,7 +115,7 @@
 </div>
 
 <!-- FILTERS PANEL (client-side only; no new API) -->
-<div id="userFiltersPanel" class="hidden mx-4 sm:mx-6 md:mx-8 mb-2 bg-white border border-gray-200 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row gap-3 sm:items-end shadow-sm">
+<div id="userFiltersPanel" class="hidden mx-4 sm:mx-6 md:mx-8 mb-4 bg-white border border-gray-200 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row gap-3 sm:items-end shadow-sm">
     <label class="text-xs font-bold text-slate-600 flex flex-col gap-1">Role
         <select id="userFilterRole" onchange="applyUserFilters()" class="border border-gray-200 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 bg-white">
             <option value="">All roles</option>
@@ -139,7 +132,7 @@
 </div>
 
 <!-- VIEW HEADING SECTION (subpages, not tabs: one view per URL) -->
-<div class="workspace-toolbar mx-4 sm:mx-6 md:mx-8 !px-3 !py-2 !items-center">
+<div class="workspace-toolbar mx-4 sm:mx-6 md:mx-8 mb-4 !px-5 !py-4 !items-center rounded-3xl">
     <div class="w-full sm:w-auto">
         <h3 id="usersViewTitle" class="whitespace-nowrap pb-2 sm:pb-3 text-sm font-bold text-blue-950">Active Users</h3>
         <p id="usersViewSubtitle" class="text-xs text-slate-500 font-medium">Team members with active accounts.</p>
@@ -402,16 +395,6 @@
 
     let allUsers = [];
 
-    async function runBulkImport() {
-        const f = document.getElementById('bulkImportFile').files[0];
-        const box = document.getElementById('bulkImportResult');
-        if (!f) { box.textContent = 'Select a CSV file first.'; return; }
-        const fd = new FormData(); fd.append('file', f);
-        const res = await fetch('/api/v1/users/bulk-import', {method:'POST', body: fd});
-        const data = await res.json().catch(()=>({}));
-        box.textContent = res.ok ? ('Created: ' + (data.created ?? data.created_count ?? 0) + ' \u00b7 Incorrect: ' + ((data.errors||[]).length) + ((data.errors||[]).length ? ' \u2014 ' + data.errors.map(e=>typeof e==='string'?e:(e.reason||e.message||'')).join('; ') : ''))
-          : ('Import failed: ' + (typeof data.detail==='string' ? data.detail : 'Check the CSV and try again.'));
-    }
     function fillLeaveUsers() {
         const a=document.getElementById('leaveUser'), b=document.getElementById('leaveDelegate');
         if (!a || !b || !(allUsers||[]).length) return;

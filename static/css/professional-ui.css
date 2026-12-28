@@ -751,8 +751,8 @@ body.app-shell .app-topbar span {
 
 @media (max-width:600px){.toggle-host{top:72px}}
 .lang-toggle-btn .lang-toggle-my{line-height:1.5;padding-top:4px;padding-bottom:4px}
-.lang-toggle-btn{min-height:44px;overflow:visible}
-.lang-toggle-btn .lang-toggle-en,.lang-toggle-btn .lang-toggle-my,.lang-toggle-btn .mode-toggle-light,.lang-toggle-btn .mode-toggle-dark{display:flex;align-items:center;justify-content:center;min-height:36px;overflow:visible}
+.lang-toggle-btn{min-height:52px;overflow:visible}
+.lang-toggle-btn .lang-toggle-en,.lang-toggle-btn .lang-toggle-my,.lang-toggle-btn .mode-toggle-light,.lang-toggle-btn .mode-toggle-dark{display:flex;align-items:center;justify-content:center;min-height:44px;overflow:visible}
 .lang-toggle-btn .lang-toggle-my{font-family:"Noto Sans Myanmar",sans-serif;font-size:14px;line-height:1.9;padding-top:6px;padding-bottom:6px}
 .lang-toggle-btn .lang-toggle-my{width:84px;min-width:84px}
 .lang-toggle-btn .lang-toggle-en{width:56px;min-width:56px}
