@@ -877,6 +877,24 @@ async def collect_system_health(db: AsyncSession) -> dict:
         ],
     )
     components = dict(zip(names, results))
+    from app.modules.system.scheduler_liveness import scheduler_status
+
+    _sched = scheduler_status()
+    components["scheduler"] = {
+        "status": _sched["status"],
+        "message": _sched["detail"],
+        "details": {
+            "jobs": [
+                {
+                    "job": job,
+                    "display": job,
+                    "status": "FAIL" if job in _sched.get("stale", []) else "OK",
+                    "last_run_at": at,
+                }
+                for job, at in _sched["jobs"].items()
+            ]
+        },
+    }
     live = [c["status"] for c in components.values() if c["status"] != DISABLED]
     payload = {
         "overall": _worst(*live) if live else OK,

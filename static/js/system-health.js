@@ -14,7 +14,8 @@
         { key: 'security', title: 'Security', subtitle: 'Failed logins, locks and sessions' },
         { key: 'user_activity', title: 'User activity', subtitle: 'Logins and active users' },
         { key: 'minio', title: 'File storage', subtitle: 'MinIO object storage' },
-        { key: 'redis', title: 'Cache', subtitle: 'Redis cache' }
+        { key: 'redis', title: 'Cache', subtitle: 'Redis cache' },
+        { key: 'scheduler', title: 'Scheduler', subtitle: 'Scheduled jobs and their last runs' }
     ];
 
     var PROBE_LABELS = {
@@ -101,6 +102,17 @@
             if (d.bucket) lines.push(['Storage bucket', d.bucket]);
             if (d.probe) lines.push(['Probe', PROBE_RESULTS[d.probe] || d.probe]);
             if (component.latency_ms != null) lines.push(['Response time', component.latency_ms + ' ms']);
+        } else if (key === 'scheduler') {
+            (d.jobs || []).forEach(function (job) {
+                var name = job.display || job.job || 'Job';
+                var last = job.last_finished_at || job.last_started_at || job.last_run_at;
+                if (job.status === 'FAIL') lines.push([name, job.error ? 'Failed \u2014 ' + job.error : 'Last run ' + formatTime(last) + ' \u2014 overdue', 'health-job--fail']);
+                else if (job.status === 'NEVER') lines.push([name, 'No run recorded yet']);
+                else if (job.status === 'NOT_DUE') lines.push([name, 'Not due yet']);
+                else if (job.status === 'DISABLED') lines.push([name, 'Disabled']);
+                else lines.push([name, 'Last run ' + formatTime(last)]);
+            });
+            if (!(d.jobs || []).length) lines.push(['Scheduled jobs', 'No job records yet']);
         } else if (key === 'redis') {
             if (d.probe) lines.push(['Probe', PROBE_RESULTS[d.probe] || d.probe]);
             if (component.latency_ms != null) lines.push(['Response time', component.latency_ms + ' ms']);
@@ -153,7 +165,7 @@
             if (!c) return '';
             var cls = statusClass(c.status);
             var lines = detailLines(meta.key, c).map(function (pair) {
-                return '<li><strong>' + esc(pair[0]) + ':</strong> ' + esc(pair[1]) + '</li>';
+                return '<li' + (pair[2] ? ' class="' + esc(pair[2]) + '"' : '') + '><strong>' + esc(pair[0]) + ':</strong> ' + esc(pair[1]) + '</li>';
             }).join('');
             return '<article class="health-card health-card--' + cls + (changed[meta.key] ? ' health-card--changed' : '') + '" data-component="' + esc(meta.key) + '">'
                 + '<div class="health-card__head"><div><div class="health-card__title">' + esc(meta.title) + '</div>'
