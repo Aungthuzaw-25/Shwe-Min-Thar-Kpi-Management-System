@@ -39,7 +39,7 @@
     var errorEl = document.getElementById('healthError');
     var attentionEl = document.getElementById('healthAttention');
     var attentionList = document.getElementById('healthAttentionList');
-    var gridEl = document.getElementById('healthGrid');
+    var gridEl = document.getElementById('healthStrips');
     var refreshBtn = document.getElementById('healthRefreshBtn');
 
     var timer = null;
@@ -167,7 +167,7 @@
             var lines = detailLines(meta.key, c).map(function (pair) {
                 return '<li' + (pair[2] ? ' class="' + esc(pair[2]) + '"' : '') + '><strong>' + esc(pair[0]) + ':</strong> ' + esc(pair[1]) + '</li>';
             }).join('');
-            return '<article class="health-card health-card--' + cls + (changed[meta.key] ? ' health-card--changed' : '') + '" data-component="' + esc(meta.key) + '">'
+            return '<article class="health-strip health-card--' + cls + (changed[meta.key] ? ' health-card--changed' : '') + '" data-component="' + esc(meta.key) + '">'
                 + '<div class="health-card__head"><div><div class="health-card__title">' + esc(meta.title) + '</div>'
                 + '<div class="health-card__subtitle">' + esc(meta.subtitle) + '</div></div>'
                 + '<span class="health-badge health-badge--' + cls + '">' + esc(c.status) + '</span></div>'
@@ -175,15 +175,17 @@
                 + (lines ? '<ul class="health-card__details">' + lines + '</ul>' : '')
                 + '</article>';
         }).join('');
-        hasRendered = true;
+        hasRendered = true; window.__healthLive=data; document.dispatchEvent(new CustomEvent('health-live',{detail:data})); var chips=document.getElementById('healthChips'); if(chips) chips.innerHTML=COMPONENTS.map(function(m){var c=components[m.key];return c?'<span class="health-chip">'+esc(m.title)+': '+esc(c.status)+'</span>':'';}).join('');
     }
 
     function showError(message) {
         errorEl.textContent = message;
         errorEl.hidden = false;
+        var r=document.getElementById('healthRetryBtn'); if(r) r.hidden=false;
     }
 
     function clearError() {
+        var r=document.getElementById('healthRetryBtn'); if(r) r.hidden=true;
         errorEl.hidden = true;
         errorEl.textContent = '';
     }
@@ -244,6 +246,10 @@
     }
 
     if (refreshBtn) refreshBtn.addEventListener('click', refreshNow);
+    var pauseBtn=document.getElementById('healthPauseBtn');
+    if (pauseBtn) pauseBtn.addEventListener('click',function(){stopped=!stopped;pauseBtn.textContent=stopped?'Resume live':'Pause live';if(stopped){if(timer){clearInterval(timer);timer=null;}}else{fetchHealth();startPolling();}});
+    var retryBtn=document.getElementById('healthRetryBtn');
+    if (retryBtn) retryBtn.addEventListener('click',function(){retryBtn.hidden=true;stopped=false;fetchHealth(true);});
 
     document.addEventListener('visibilitychange', function () {
         if (document.hidden) {

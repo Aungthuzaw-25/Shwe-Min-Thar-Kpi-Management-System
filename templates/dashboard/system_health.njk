@@ -12,6 +12,7 @@
             <h2 class="text-2xl sm:text-3xl font-extrabold text-blue-950 tracking-tight">System Health</h2>
             <p class="text-slate-500 mt-1 text-xs sm:text-sm">Live status of the database, data, security, activity, file storage and cache. Updates every 15 seconds.</p>
         </div>
+        <button type="button" id="healthPauseBtn" class="bg-white border border-gray-200 text-slate-600 px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm">Pause live</button>
         <button type="button" id="healthRefreshBtn" class="bg-white border border-gray-200 text-slate-600 hover:text-blue-800 px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm">Refresh now</button>
     </header>
 
@@ -23,7 +24,7 @@
         </div>
     </div>
 
-    <div id="healthError" class="health-error" hidden></div>
+    <div id="healthError" class="health-error" hidden></div><button type="button" id="healthRetryBtn" hidden>Retry</button><div id="healthChips" class="health-chips"></div>
 
     <section id="healthAttention" class="health-attention" hidden>
         <h3 class="health-attention__title">Needs attention</h3>
@@ -31,9 +32,7 @@
         <p class="health-attention__note">Each entry above is also recorded in <a href="/superadmin/system-logs">System Logs</a> under HEALTH_CHECK, with the component name.</p>
     </section>
 
-    <section class="health-grid" id="healthGrid" aria-label="System components">
-        <p class="health-loading">Loading system health…</p>
-    </section>
+    <section class="health-strips" id="healthStrips" aria-label="Live metrics"></section>
 
     <section class="health-graphs" id="healthGraphs" aria-label="System health history">
         <div class="health-graphs__head">
@@ -73,6 +72,9 @@
                 <h4 class="health-chart-card__title">User activity</h4>
                 <div class="health-chart-frame"><canvas id="healthActivityChart" role="img" aria-label="Sessions, logins and active users trend"></canvas></div>
             </article>
+            <article class="health-chart-card"><h4 class="health-chart-card__title">Data correctness</h4><div class="health-chart-frame"><canvas id="healthIntegrityChart"></canvas></div></article>
+            <article class="health-chart-card"><h4 class="health-chart-card__title">Security</h4><div class="health-chart-frame"><canvas id="healthSecurityChart"></canvas></div></article>
+            <article class="health-chart-card"><h4 class="health-chart-card__title">Scheduler</h4><div class="health-chart-frame"><canvas id="healthSchedulerChart"></canvas></div></article>
         </div>
 
         <article class="health-chart-card health-timeline-card">

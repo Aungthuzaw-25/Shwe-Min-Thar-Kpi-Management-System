@@ -1,6 +1,18 @@
 import enum
 
-from sqlalchemy import JSON, Column, DateTime, Enum, ForeignKey, String, Text
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.database.base import BaseModel
@@ -71,3 +83,36 @@ class SystemEventLog(BaseModel):
     level = Column(Enum(LogLevel), default=LogLevel.INFO, nullable=False)
     message = Column(Text, nullable=False)
     details = Column(JSON, nullable=True)
+
+class SystemHealthSnapshot(BaseModel):
+    """One recorded System Health check (history/graphs).
+
+    Written by the health checker/scheduler with REAL check results
+    only -- never seeded or backfilled (no fake history; graphs are
+    empty until real checks accumulate). ``components`` is the
+    health payload's per-component dict exactly as checked
+    ({name: {status, message, details, latency_ms}}).
+
+    Retention: writer prunes rows older than 8 days (graphs show
+    the last 7 days + buffer), same prune pattern as upload jobs.
+    """
+
+    __tablename__ = "system_health_snapshots"
+
+    __table_args__ = (
+        # Graph range reads + 8-day prune scan.
+        Index("idx_health_snapshots_checked_at", "checked_at"),
+        # Status-filtered history (e.g. FAIL episodes).
+        Index("idx_health_snapshots_overall_checked",
+              "overall_status", "checked_at"),
+        CheckConstraint(
+            "overall_status IN ('OK', 'WARNING', 'FAIL')",
+            name="ck_health_snapshots_overall_status",
+        ),
+    )
+
+    checked_at = Column(DateTime(timezone=True), nullable=False,
+                        server_default=func.now())
+    overall_status = Column(String(20), nullable=False)
+    components = Column(JSON, nullable=False)
+    duration_ms = Column(Integer, nullable=True)

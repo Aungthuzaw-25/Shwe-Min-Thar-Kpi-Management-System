@@ -20,7 +20,8 @@
         { key: 'security', title: 'Security' },
         { key: 'user_activity', title: 'User activity' },
         { key: 'minio', title: 'File storage' },
-        { key: 'redis', title: 'Cache' }
+        { key: 'redis', title: 'Cache' },
+        { key: 'scheduler', title: 'Scheduler' }
     ];
 
     var STATUS_COLORS = {
@@ -165,6 +166,9 @@
 
         var activityBuckets = (byComponent.user_activity && byComponent.user_activity.buckets) || [];
         var activityLabels = activityBuckets.map(function (bucket) { return bucketLabel(bucket.bucket_start, range); });
+        charts.integrity = lineChart('healthIntegrityChart', labels, [{label:'Failed checks',data:seriesValues((byComponent.data_integrity&&byComponent.data_integrity.buckets)||[],function(b){return gauge(b,'failed_probes_count');}),borderColor:'#EE7186',backgroundColor:'#EE7186'}]);
+        charts.security = lineChart('healthSecurityChart', labels, [{label:'Failed logins (1h)',data:seriesValues((byComponent.security&&byComponent.security.buckets)||[],function(b){return gauge(b,'failed_logins_1h');}),borderColor:'#F2A93B',backgroundColor:'#F2A93B'},{label:'Locked',data:seriesValues((byComponent.security&&byComponent.security.buckets)||[],function(b){return gauge(b,'locked_accounts');}),borderColor:'#EE7186',backgroundColor:'#EE7186'}]);
+        charts.scheduler = lineChart('healthSchedulerChart', labels, [{label:'Failed jobs',data:seriesValues((byComponent.scheduler&&byComponent.scheduler.buckets)||[],function(b){return gauge(b,'failed_jobs_count');}),borderColor:'#9D84D8',backgroundColor:'#9D84D8'}]);
         charts.activity = lineChart('healthActivityChart', activityLabels, [
             { label: 'Active sessions', data: seriesValues(activityBuckets, function (b) { return gauge(b, 'active_sessions'); }), borderColor: '#F2A93B', backgroundColor: '#F2A93B' },
             { label: 'Logins (24 hours)', data: seriesValues(activityBuckets, function (b) { return gauge(b, 'logins_24h'); }), borderColor: '#6B9BD2', backgroundColor: '#6B9BD2' },
@@ -220,11 +224,12 @@
             if (d.pool) gauges.pool_checked_out_pct = d.pool.checked_out_pct;
             if (d.last_1h) gauges.last_1h_total = d.last_1h.total;
             if (d.last_24h) gauges.last_24h_total = d.last_24h.total;
-            gauges.active_sessions = d.active_sessions; gauges.logins_24h = d.logins_24h; gauges.active_users_24h = d.active_users_24h;
+            gauges.failed_probes_count=(d.failed_probes||[]).length; gauges.failed_logins_1h=d.failed_logins_1h; gauges.locked_accounts=d.locked_accounts; gauges.failed_jobs_count=(d.jobs||[]).filter(function(j){return j.status==='FAIL';}).length; gauges.active_sessions = d.active_sessions; gauges.logins_24h = d.logins_24h; gauges.active_users_24h = d.active_users_24h;
             by[meta.key] = { component: meta.key, buckets: [{ bucket_start: now, status: c.status, latency_avg_ms: c.latency_ms != null ? c.latency_ms : null, gauges: gauges }] };
         });
         return by;
     }
+    document.addEventListener('health-live',function(){ if(currentRange==='1h') loadHistory(currentRange); });
     async function loadHistory(range) {
         var seq = ++requestSeq;
         try {

@@ -248,3 +248,5 @@ html[data-theme='dark'] .health-job--fail,body.dark .health-job--fail{color:#fca
 .health-grid,.health-graphs__grid{gap:16px!important}
 .health-card,.health-chart-card{box-shadow:none!important}
 .health-graphs__empty{font-size:1rem;color:#334155}
+
+.health-strips{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.health-strip{flex:1 1 150px;background:#fff;border-radius:14px;padding:12px;box-shadow:none}.health-chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.health-chip{border:1px solid #cbd5e1;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;background:#fff;color:#0f172a}html[data-theme='dark'] .health-strip,html[data-theme='dark'] .health-chip,html.dark .health-strip,html.dark .health-chip{background:#16213a;color:#f8fafc;border-color:#334155}@media(max-width:640px){.health-strip{flex-basis:45%}}
