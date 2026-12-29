@@ -33,13 +33,14 @@ def clear_snapshots() -> None:
 
 
 def history(component: str, range_name: str = "24h") -> dict:
+    _alias = {"database": "db"}.get(component, component)
     hours = {"1h": 1, "24h": 24, "7d": 24 * 7}.get(range_name, 24)
     cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
     buckets = []
     for snap in _SNAPSHOTS:
         if snap["checked_at"] < cutoff:
             continue
-        comp = snap["components"].get(component) or {}
+        comp = snap["components"].get(_alias) or snap["components"].get(component) or {}
         buckets.append(
             {
                 "bucket_start": snap["checked_at"].isoformat(),

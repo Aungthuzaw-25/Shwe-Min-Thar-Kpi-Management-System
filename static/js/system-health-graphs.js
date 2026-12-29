@@ -117,7 +117,7 @@
                 interaction: { mode: 'index', intersect: false },
                 plugins: { legend: { display: datasets.length > 1, labels: { boxWidth: 12 } } },
                 scales: { y: { beginAtZero: true }, x: { ticks: { maxTicksLimit: 12 } } },
-                elements: { line: { tension: 0.3 }, point: { radius: 0, hoverRadius: 4 } }
+                elements: { line: { tension: 0.3 }, point: { radius: 4, hoverRadius: 6 } }
             }
         });
     }
@@ -209,6 +209,22 @@
         return response.json();
     }
 
+    async function liveFallback(range) {
+        var r = await fetch('/api/v1/system/health', { credentials: 'same-origin' });
+        if (!r.ok) return null;
+        var data = await r.json(), comps = data.components || {}, by = {}, now = data.checked_at || new Date().toISOString();
+        TIMELINE_COMPONENTS.forEach(function (meta) {
+            var c = comps[meta.key] || (meta.key === 'overall' ? { status: data.overall } : null);
+            if (!c) return;
+            var d = c.details || {}, gauges = {};
+            if (d.pool) gauges.pool_checked_out_pct = d.pool.checked_out_pct;
+            if (d.last_1h) gauges.last_1h_total = d.last_1h.total;
+            if (d.last_24h) gauges.last_24h_total = d.last_24h.total;
+            gauges.active_sessions = d.active_sessions; gauges.logins_24h = d.logins_24h; gauges.active_users_24h = d.active_users_24h;
+            by[meta.key] = { component: meta.key, buckets: [{ bucket_start: now, status: c.status, latency_avg_ms: c.latency_ms != null ? c.latency_ms : null, gauges: gauges }] };
+        });
+        return by;
+    }
     async function loadHistory(range) {
         var seq = ++requestSeq;
         try {
@@ -218,11 +234,15 @@
             if (seq !== requestSeq) return; // A newer range request won; drop stale data.
             var byComponent = {};
             results.forEach(function (data) { byComponent[data.component] = data; });
+            var has = Object.keys(byComponent).some(function(k){return byComponent[k].buckets && byComponent[k].buckets.length;});
+            if (!has) { var live = await liveFallback(range); if (live) byComponent = live; }
             clearError();
             renderCharts(byComponent, range);
             renderTimeline(byComponent, range);
         } catch (error) {
             if (seq !== requestSeq) return;
+            var live2 = await liveFallback(range).catch(function(){return null;});
+            if (live2) { clearError(); renderCharts(live2, range); renderTimeline(live2, range); return; }
             if (error && error.message === 'forbidden') {
                 showError('You do not have access to system health history.');
             } else if (error && error.message !== 'signed out') {
