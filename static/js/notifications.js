@@ -269,6 +269,9 @@
             return;
         }
         const notification = await response.json();
+        await fetch(`/api/v1/notifications/${encodeURIComponent(notificationId)}/read`, { method: "PUT" }).catch(() => {});
+        if (typeof window.fetchNotifications === "function") window.fetchNotifications();
+        if (typeof window.loadNotificationHistory === "function") window.loadNotificationHistory(window.currentNotificationPage || 1);
         if (notification.notification_type === "UNLOCK_REQUEST" && notification.group_key) {
             await viewUnlockRequest(notification.group_key);
             return;

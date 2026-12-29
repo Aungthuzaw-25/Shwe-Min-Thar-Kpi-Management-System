@@ -42,7 +42,7 @@ function notificationIcon(type) {
 
 async function loadNotificationHistory(page = 1) {
     if (page < 1) return;
-    currentPage = page;
+    currentPage = page; window.currentNotificationPage = page;
     const container = document.getElementById("notificationHistory");
     container.innerHTML = '<div class="p-10 text-center text-slate-400 text-sm">Loading notifications...</div>';
     try {
@@ -67,7 +67,7 @@ async function loadNotificationHistory(page = 1) {
         }
         container.innerHTML = items.map(item => `
             <button type="button" class="w-full text-left p-5 hover:bg-slate-50 transition ${item.is_read ? '' : 'bg-blue-50/50'}"
-                    onclick="viewNotificationDetail('${escapeHTML(item.id)}'); loadNotificationHistory(currentPage)">
+                    onclick="viewNotificationDetail('${escapeHTML(item.id)}')">
                 <div class="flex gap-3">
                     <span class="mt-0.5 w-7 h-7 rounded-full flex items-center justify-center text-xs font-black ${item.is_read ? 'bg-slate-100 text-slate-500' : 'bg-blue-100 text-blue-700'}">${notificationIcon(item.notification_type)}</span>
                     <span class="min-w-0 flex-1">
@@ -93,6 +93,6 @@ async function markAllNotificationsRead() {
     }
     await loadNotificationHistory(currentPage);
 }
-document.addEventListener("DOMContentLoaded", () => loadNotificationHistory(1));
+window.loadNotificationHistory = loadNotificationHistory; document.addEventListener("DOMContentLoaded", () => loadNotificationHistory(1));
 </script>
 {% endblock %}
