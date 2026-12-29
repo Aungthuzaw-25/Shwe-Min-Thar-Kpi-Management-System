@@ -16,7 +16,7 @@ describe("System Health page (Super Admin only)", () => {
     expect(template).toContain('{% if user_role == "Super Admin" %}');
     expect(template).toContain('id="healthPage"');
     const saBlock = template.split('{% if user_role == "Super Admin" %}')[1];
-    expect(saBlock).toContain('id="healthGrid"');
+    expect(saBlock).toContain('id="healthStrips"');
     expect(saBlock).toContain('id="healthOverall"');
     expect(saBlock).toContain('id="healthAttention"');
   });
@@ -24,7 +24,7 @@ describe("System Health page (Super Admin only)", () => {
   it("shows a plain denial (no health markup) outside the SA block", () => {
     const elseBlock = template.split("{% else %}")[1];
     expect(elseBlock).toContain("You do not have access to this page.");
-    expect(elseBlock).not.toContain("healthGrid");
+    expect(elseBlock).not.toContain("healthStrips");
     expect(elseBlock).not.toContain("healthOverall");
   });
 

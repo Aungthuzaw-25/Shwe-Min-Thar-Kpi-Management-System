@@ -234,7 +234,10 @@ async def get_system_health(
     health = await collect_system_health(db)
     from app.modules.system.health_history import record_snapshot
 
-    record_snapshot(health.model_dump() if hasattr(health, "model_dump") else dict(health))
+    _payload = health.model_dump() if hasattr(health, "model_dump") else dict(health)
+    record_snapshot(_payload)
+    # Snapshot persistence is the scheduler collector's job (1m lock);
+    # the health endpoint stays read-only so the 10s cache holds.
     return health
 
 
@@ -242,12 +245,13 @@ async def get_system_health(
 async def get_system_health_history(
     component: str = "database",
     range: str = "24h",
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     _require_super_admin_system_health(current_user)
-    from app.modules.system.health_history import history
+    from app.modules.system.health_history import history_db
 
-    return history(component, range)
+    return await history_db(db, component, range)
 
 
 def _require_super_admin_full_export(user: User) -> None:

@@ -83,6 +83,20 @@ async def _locked_notifications():
     )
 
 
+async def _run_health_collector_job():
+    from app.database.session import AsyncSessionLocal
+    from app.modules.system.health import collect_system_health
+    from app.modules.system.health_history import collect_snapshot
+
+    async with AsyncSessionLocal() as db:
+        health = await collect_system_health(db)
+        await collect_snapshot(db, health)
+
+
+async def _locked_health_collector():
+    await _run_with_lock("health.collector", _run_health_collector_job)
+
+
 async def _locked_audit_log_retention():
     await _run_with_lock("audit_logs.retention", run_audit_log_retention_job)
 
@@ -635,6 +649,15 @@ def start_scheduler():
             "to register it (delivery is not implemented)."
         )
 
+    scheduler.add_job(
+        _locked_health_collector,
+        "interval",
+        minutes=1,
+        id="health_collector",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+    )
     scheduler.add_job(
         _locked_audit_log_retention,
         "cron",
