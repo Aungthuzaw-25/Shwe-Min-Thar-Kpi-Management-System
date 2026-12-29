@@ -411,15 +411,15 @@
     async function setLeave(on) {
         const id = document.getElementById('leaveUser').value;
         const box = document.getElementById('leaveResult');
-        if (!id) { box.textContent = 'Select a user first.'; return; }
+        if (!id) { box.textContent = document.documentElement.lang==='my'?'ဝန်ထမ်း အရင် ရွေးပါ။':'Select a user first.'; return; }
         const body = {is_on_leave: on,
           leave_start_date: on ? ([...leaveSel].sort()[0] || null) : null,
           leave_end_date: on ? ([...leaveSel].sort().slice(-1)[0] || null) : null, leave_dates: on ? [...leaveSel].sort() : [],
           delegated_to_id: on ? document.getElementById('leaveDelegate').value || null : null};
-        if (on && (!body.leave_start_date || !body.leave_end_date)) { box.textContent = 'Select start and end dates first.'; return; }
+        if (on && (!body.leave_start_date || !body.leave_end_date)) { box.textContent = document.documentElement.lang==='my'?'ခွင့်ရက်များ အရင် ရွေးပါ။':'Select leave dates first.'; return; }
         const res = await fetch('/api/v1/users/' + id + '/set-leave', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
         const data = await res.json().catch(()=>({}));
-        box.textContent = res.ok ? (data.message || 'Leave updated.') : ('Leave failed: ' + (typeof data.detail==='string' ? data.detail : 'Check the dates and try again.'));
+        box.textContent = document.documentElement.lang==='my' ? (res.ok?'ခွင့် ပြင်ပြီးပါပြီ။':'ခွင့် မအောင်မြင်ပါ။ ရက်များ စစ်ပြီး ထပ်စမ်းပါ။') : (res.ok ? (data.message || 'Leave updated.') : ('Leave failed: ' + (typeof data.detail==='string' ? data.detail : 'Check the dates and try again.')));
     }
 
     // Users subpages (not tabs): ONE view per URL, so only that view's

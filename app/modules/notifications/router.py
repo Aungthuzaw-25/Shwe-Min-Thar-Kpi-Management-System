@@ -72,6 +72,9 @@ async def get_my_notification(
         notification.is_read = True
         await db.commit()
         await db.refresh(notification)
+        from app.core.cache import invalidate_prefix
+
+        await invalidate_prefix("notifications-unread")
     return notification
 
 # 🌟 အရေးကြီး: /read-all ကို UUID အထက်တွင် ရေးရပါမည်
@@ -83,6 +86,9 @@ async def mark_all_as_read(
     """Notification အားလုံးကို တစ်ပြိုင်တည်း ဖတ်ပြီး (Read) အဖြစ်ပြောင်းရန်"""
     # 🌟 FIX: Call the function directly
     updated_count = await mark_all_notifications_as_read(db, current_user.id)
+    from app.core.cache import invalidate_prefix
+
+    await invalidate_prefix("notifications-unread")
     return {"success": True, "message": f"{updated_count} notifications marked as read"}
 
 # 🌟 Dynamic Parameter (UUID) ကို အောက်ဆုံးတွင် ထားရပါမည်
@@ -99,6 +105,9 @@ async def mark_as_read(
     """တိကျသော Notification တစ်ခုအား ဖတ်ပြီး (Read) အဖြစ်ပြောင်းရန်"""
     # 🌟 FIX: Call the function directly
     success = await mark_notification_as_read(db, notification_id, current_user.id)
+    from app.core.cache import invalidate_prefix
+
+    await invalidate_prefix("notifications-unread")
     if not success:
         raise HTTPException(status_code=404, detail=NOTIFICATION_NOT_FOUND)
     return {"success": True, "message": "Marked as read"}
