@@ -10,7 +10,7 @@ token explicitly and cannot use cookies.
 """
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
@@ -24,7 +24,7 @@ from app.modules.auth.models import AuthSession
 from app.modules.auth.router import router as auth_router
 from app.modules.users.models import Role, User
 
-FUTURE = datetime(2027, 1, 1)
+FUTURE = datetime.now() + timedelta(days=365)
 
 
 def _run(coro_factory, tmp_path):

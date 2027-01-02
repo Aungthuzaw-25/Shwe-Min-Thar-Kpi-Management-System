@@ -9,7 +9,7 @@ this file.
 """
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -34,8 +34,8 @@ FIREFOX_MAC = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "Gecko/20100101 Firefox/133.0"
 )
-FUTURE = datetime(2027, 1, 1)
-PAST = datetime(2026, 1, 1)
+FUTURE = datetime.now() + timedelta(days=365)
+PAST = datetime.now() - timedelta(days=365)
 
 
 def _run(coro_factory, tmp_path):
