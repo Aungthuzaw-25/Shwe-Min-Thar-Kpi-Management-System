@@ -292,11 +292,11 @@ def test_year_not_ended_and_active_with_history_guards(world):
     # Resigned THIS year: the year has not ended -> locked.
     world.client.post(
         f"/api/v1/users/{world.e.id}/offboard",
-        json={"status": "RESIGNED", "resigned_at": "2026-01-10"},
+        json={"status": "RESIGNED", "resigned_at": f"{datetime.now().year}-01-10"},
     )
     response = world.client.delete(f"/api/v1/users/{world.e.id}/permanent")
     assert response.status_code == 400
-    assert "year 2026 has ended" in response.json()["detail"]
+    assert f"year {datetime.now().year} has ended" in response.json()["detail"]
 
     # Active employee WITH history: must offboard first.
     response = world.client.delete(f"/api/v1/users/{world.f.id}/permanent")
